@@ -9,4 +9,32 @@ void main() {
     expect(matchTrackTitle('404', ['4040']), -1);
     expect(matchTrackTitle('', ['404']), -1);
   });
+
+  test('picks the most similar title when the request has a typo', () {
+    expect(matchTrackTitle('404 hart', ['404 Heart', '404 Live']), 0);
+    expect(matchTrackTitle('404 haert', ['404 Heart']), 0);
+    expect(matchTrackTitle('heart', ['404 Heart', 'Moonlight']), 0);
+    expect(matchTrackTitle('prayer', ['404 Heart', 'Moonlight']), -1);
+    expect(matchTrackTitle('404', ['Sunshine', 'Moonlight']), -1);
+  });
+
+  test('case and duplicate imports of the same title play the first entry', () {
+    expect(matchTrackTitle('404 Heart', ['404 Heart', '404Heart', 'Song']), 0);
+    expect(matchTrackTitle('404 HEART', ['song', '404 hEART']), 1);
+  });
+
+  test('russian spoken numbers and titles match without translation', () {
+    expect(matchTrackTitle('четыреста четыре', ['404 Heart']), 0);
+    expect(matchTrackTitle('сорок четыре', ['404 Heart', 'Song 44']), 1);
+    expect(matchTrackTitle('там высоко', ['Там Высоко', '404 Heart']), 0);
+  });
+
+  test('phonetic skeleton bridges russian speech and english titles', () {
+    expect(
+        matchTrackTitle('аркнайтс анмаск',
+            ['ArknightsUnmask', '404 Heart', 'Moonlight']),
+        0);
+    expect(matchTrackTitle('харт', ['404 Heart', 'Moonlight']), 0);
+    expect(matchTrackTitle('мунлайт', ['ArknightsUnmask', 'Moonlight']), 1);
+  });
 }

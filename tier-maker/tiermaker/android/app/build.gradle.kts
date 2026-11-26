@@ -20,7 +20,7 @@ android {
     }
 
     defaultConfig {
-        ndk { abiFilters.addAll(listOf("arm64-v8a", "x86_64", "armeabi-v7a")) }
+        ndk { abiFilters.addAll(listOf("arm64-v8a", "x86_64")) }
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

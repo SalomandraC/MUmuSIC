@@ -13,6 +13,7 @@ class AppDatabase {
   static const String _refreshTokenKey = 'refreshToken';
   static const String _userIdKey = 'userId';
   static const String _colorSchemeKey = 'colorScheme';
+  static const String _voiceLangKey = 'voiceLang';
   static Box<String>? _box;
 
   /// Проверяет и открывает box, если он еще не открыт
@@ -54,6 +55,17 @@ class AppDatabase {
   static Future<void> setColorScheme(String json) async {
     final box = await _ensureBox();
     await box.put(_colorSchemeKey, json);
+  }
+
+  /// Язык голосового ввода: 'en' или 'ru' (по умолчанию английский).
+  static Future<String> getVoiceLang() async {
+    final box = await _ensureBox();
+    return box.get(_voiceLangKey, defaultValue: 'en') ?? 'en';
+  }
+
+  static Future<void> setVoiceLang(String lang) async {
+    final box = await _ensureBox();
+    await box.put(_voiceLangKey, lang == 'ru' ? 'ru' : 'en');
   }
 
   static Future<bool> getIsGuest() async {
