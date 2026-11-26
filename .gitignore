@@ -1,4 +1,7 @@
 node_modules/
+**/android/app/.pocket/
+**/android/app/.cxx/
+**/android/app/src/main/assets/pocket/model.gguf
 dist/
 coverage/
 .env

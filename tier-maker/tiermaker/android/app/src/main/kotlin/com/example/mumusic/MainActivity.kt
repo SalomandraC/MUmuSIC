@@ -30,6 +30,14 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "mumusic/pocket", io.flutter.plugin.common.StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue()).setMethodCallHandler { call, result ->
+            if (call.method != "generate") result.notImplemented()
+            else try {
+                result.success(Pocket.title(applicationContext, call.arguments as String))
+            } catch (e: Exception) { result.error("pocket", e.message, null) }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mumusic/speech").setMethodCallHandler { call, result ->
             if (call.method != "listen") {
                 result.notImplemented()
@@ -39,6 +47,7 @@ class MainActivity : FlutterActivity() {
                 val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Play me track …")
                 speechResult = result
                 try {
