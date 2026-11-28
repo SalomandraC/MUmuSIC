@@ -68,7 +68,7 @@ class _StorageScreenState extends State<StorageScreen> {
     DevLog.log('голос', 'Распознано: «$phrase»');
     _setVoiceDebug('Распознано: «$phrase»');
     try {
-      final summary = await VoiceCommand.run(phrase, onStatus: _setVoiceDebug);
+      final summary = await VoiceCommand.run(phrase, catalog: _isLoading ? null : List.of(_tracks), onStatus: _setVoiceDebug);
       _setVoiceDebug(summary);
     } catch (e, st) {
       DevLog.error('голос', e, st);

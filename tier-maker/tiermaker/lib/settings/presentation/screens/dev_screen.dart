@@ -16,6 +16,9 @@ class DevScreen extends StatefulWidget {
 class _DevScreenState extends State<DevScreen> {
   final _command = TextEditingController();
 
+  SearchMode _mode = SearchMode.auto;
+  bool _busy = false;
+
   @override
   void dispose() {
     _command.dispose();
@@ -24,9 +27,17 @@ class _DevScreenState extends State<DevScreen> {
 
   Future<void> _run([String? preset]) async {
     final text = (preset ?? _command.text).trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _busy) return;
+    setState(() => _busy = true);
     DevLog.log('команда', 'Запуск текстом: «$text»');
-    await VoiceCommand.run(text);
+    try {
+      final result = await VoiceCommand.run(text, mode: _mode, play: false);
+      DevLog.log('тест', result);
+    } catch (e, st) {
+      DevLog.error('тест', e, st);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -58,25 +69,29 @@ class _DevScreenState extends State<DevScreen> {
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
-                    onPressed: () => _run(),
+                    onPressed: _busy ? null : () => _run(),
                     child: const Text('Выполнить'),
                   ),
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: OutlinedButton.icon(
-                onPressed: () =>
-                    _run('Play me track four hundred four'),
-                icon: const Icon(Icons.science_outlined),
-                label: const Text(
-                    'Тест офлайн-модели: Play me track four hundred four'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 40),
-                ),
-              ),
-            ),
+            DropdownButton<SearchMode>(
+                value: _mode,
+                items: const [
+                  DropdownMenuItem(
+                      value: SearchMode.auto,
+                      child: Text('Авто · без воспроизведения')),
+                  DropdownMenuItem(
+                      value: SearchMode.server, child: Text('Только сервер')),
+                  DropdownMenuItem(
+                      value: SearchMode.model,
+                      child: Text('Сервер: проверить Qwen')),
+                  DropdownMenuItem(
+                      value: SearchMode.phone,
+                      child: Text('Только телефон (Pocket)')),
+                ],
+                onChanged:
+                    _busy ? null : (value) => setState(() => _mode = value!)),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Row(

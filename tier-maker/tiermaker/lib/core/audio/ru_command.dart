@@ -14,24 +14,7 @@ String translateRuCommand(String phrase) {
       .trim()
       .split(' ');
   final out = <String>[];
-  var sum = 0;
-  var hasNumber = false;
-  void flushNumber() {
-    if (hasNumber) {
-      out.add(sum.toString());
-      sum = 0;
-      hasNumber = false;
-    }
-  }
-
-  for (final word in words) {
-    final number = russianNumbers[word];
-    if (number != null) {
-      sum += number;
-      hasNumber = true;
-      continue;
-    }
-    flushNumber();
+  for (final word in foldRussianNumbers(words.join(' ')).split(' ')) {
     final translation = _commandDictionary[word];
     if (translation != null) {
       out.add(translation);
@@ -39,16 +22,27 @@ String translateRuCommand(String phrase) {
       out.add(word);
     }
   }
-  flushNumber();
+
   return out.join(' ').trim();
 }
 
 const _commandDictionary = {
-  'включи': 'play', 'включить': 'play', 'врубить': 'play', 'вруб': 'play',
-  'поставь': 'play', 'поставить': 'play', 'запусти': 'play',
-  'запустить': 'play', 'играй': 'play', 'сыграй': 'play',
-  'трек': 'track', 'песню': 'track', 'песня': 'track',
-  'музыку': 'track', 'композицию': 'track', 'номер': 'track',
+  'включи': 'play',
+  'включить': 'play',
+  'врубить': 'play',
+  'вруб': 'play',
+  'поставь': 'play',
+  'поставить': 'play',
+  'запусти': 'play',
+  'запустить': 'play',
+  'играй': 'play',
+  'сыграй': 'play',
+  'трек': 'track',
+  'песню': 'track',
+  'песня': 'track',
+  'музыку': 'track',
+  'композицию': 'track',
+  'номер': 'track',
   'мне': 'me',
 };
 

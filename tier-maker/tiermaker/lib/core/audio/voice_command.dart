@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../api/tracks_api.dart';
+import '../../home/domain/model/downloaded_track_model.dart';
 import 'package:mumusic/core/audio/pocket_command.dart';
 import 'package:mumusic/core/audio/player_adapters.dart';
 import 'package:mumusic/core/audio/player_service.dart';
@@ -7,77 +11,130 @@ import 'package:mumusic/core/services/dev_log.dart';
 import 'package:mumusic/home/domain/repository/downloaded_tracks_repository_impl.dart';
 import 'package:mumusic/home/domain/usecase/get_downloaded_tracks_usecase.dart';
 
-/// Полный конвейер команды: фраза (английская или русская) → при
-/// необходимости офлайн-перевод на английский → локальная модель →
-/// векторный подбор трека из внутреннего хранилища → воспроизведение.
-/// Работает и с распознанной речью, и с текстом со страницы «Режим
-/// разработчика». Каждый шаг пишет в журнал; возвращает итог для статусной
-/// строки.
+enum SearchMode { auto, server, phone, model }
+
 class VoiceCommand {
   static Future<String> run(String phrase,
-      {void Function(String status)? onStatus}) async {
-    onStatus?.call('Читаю локальный каталог…');
-    DevLog.log('команда', 'Команда: «$phrase»');
-    final repository = DownloadedTracksRepositoryImpl();
-    final tracks = await GetDownloadedTracksUseCase(repository).execute();
-    final names = tracks.map((t) => t.trackName).join(', ');
-    DevLog.log('каталог',
-        'Треков в хранилище: ${tracks.length}${tracks.isEmpty ? '' : ': $names'}');
-    if (tracks.isEmpty) {
-      return 'В хранилище нет треков — импортируйте файл во «Внутреннем хранилище»';
+      {void Function(String)? onStatus,
+      List<DownloadedTrack>? catalog,
+      SearchMode mode = SearchMode.auto,
+      bool play = true}) async {
+    final clock = Stopwatch()..start();
+    void report(String message) {
+      DevLog.log('поиск', '${clock.elapsedMilliseconds} мс · $message');
+      onStatus?.call(message);
     }
-    final titleNames = tracks.map((t) => t.trackName).toList();
 
+    final tracks = catalog ??
+        await GetDownloadedTracksUseCase(DownloadedTracksRepositoryImpl())
+            .execute();
+    if (tracks.isEmpty) return 'В хранилище нет треков';
     final translated = translateRuCommand(phrase);
-    if (translated != phrase) {
-      DevLog.log('перевод', '«$phrase» → «$translated» (RU→EN для модели)');
-      onStatus?.call('Перевод: «$translated»');
-    }
-
-    var query = '';
-    try {
-      onStatus?.call('Локальная модель извлекает название…');
-      final stopwatch = Stopwatch()..start();
-      final title = await PocketCommand.extractTitle(translated);
-      stopwatch.stop();
-      DevLog.log('модель',
-          'Модель вернула название: «$title» (${stopwatch.elapsedMilliseconds / 1000} с)');
-      query = title.trim();
-    } catch (e, st) {
-      DevLog.error('модель', e, st);
-      return 'Ошибка локальной модели: $e';
-    }
-    if (query.isEmpty) {
-      // Нейронка не выделила название — ищем по остатку фразы
-      // без командных слов.
-      query = stripCommandWords(normalizeTitle(translated));
-      DevLog.log('модель', 'Название пустое — ищу по остатку команды: «$query»');
-      if (query.isEmpty) {
-        return 'Не удалось понять название: скажите «play me track …» или «включи трек …»';
+    final key = stripCommandWords(normalizeTitle(phrase));
+    if (key.isEmpty) return 'Уточните название';
+    final entries = [
+      for (final t in tracks) SearchEntry.of(t.trackName, t.artistName)
+    ];
+    final exact = exactTrack(key, entries);
+    var index = -1;
+    if (mode == SearchMode.auto && exact >= 0) {
+      index = exact;
+      report('Точное совпадение');
+    } else if (exact == -2) {
+      return 'Несколько исполнителей — уточните имя';
+    } else {
+      final shortlist = candidatesFor(key, entries);
+      report(
+          'Запрос «$key», кандидатов ${shortlist.length} из ${tracks.length}');
+      if (!play) {
+        DevLog.log(
+            'кандидаты',
+            shortlist
+                .take(5)
+                .map((i) => '${tracks[i].trackName} — ${tracks[i].artistName}')
+                .join(' | '));
+      }
+      if (RegExp(r'^\d+$').hasMatch(key) && exact < 0 && shortlist.length > 1) {
+        return 'Число встречается в нескольких треках — уточните название или исполнителя';
+      }
+      var offline = mode == SearchMode.phone;
+      if (!offline && shortlist.isNotEmpty) {
+        try {
+          final token = await TracksApi.getAccessToken();
+          if (token == null) throw StateError('Для сервера требуется вход');
+          final url = await TracksApi.getBaseUrl();
+          final res = await http
+              .post(Uri.parse('$url/tracks/voice-search'),
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer $token',
+                    'localtonet-skip-warning': 'true'
+                  },
+                  body: jsonEncode({
+                    'query': key,
+                    'forceModel': mode == SearchMode.model,
+                    'candidates': [
+                      for (final i in shortlist)
+                        {'title': entries[i].title, 'artist': entries[i].artist}
+                    ]
+                  }))
+              .timeout(const Duration(seconds: 18));
+          if (res.statusCode != 200) throw StateError('HTTP ${res.statusCode}');
+          final answer = jsonDecode(utf8.decode(res.bodyBytes));
+          final id = answer['index'] as int;
+          if (id < -1 || id >= shortlist.length)
+            throw const FormatException('Недопустимый индекс');
+          index = id < 0 ? -1 : shortlist[id];
+          report('Сервер ${answer["model"]}: индекс $id');
+        } catch (e) {
+          report('Сервер недоступен: $e');
+          if (mode != SearchMode.auto) return 'Ошибка сервера: $e';
+          offline = true;
+        }
+      } else if (shortlist.isEmpty && mode == SearchMode.auto) {
+        offline = true;
+      }
+      if (offline) {
+        report('Телефон: извлечение названия Pocket');
+        var title = key;
+        try {
+          final parsed = await PocketCommand.extractTitle(translated);
+          if (parsed.trim().isNotEmpty) title = normalizeTitle(parsed);
+        } catch (e) {
+          report('Pocket: $e');
+        }
+        // Candidates must still satisfy numbers from the original utterance.
+        final requiredNumbers =
+            RegExp(r'\d+').allMatches(key).map((m) => m[0]!).toSet();
+        for (final query in {key, title}) {
+          final pool = query == key
+              ? shortlist
+              : candidatesFor(query, entries)
+                  .where(
+                      (i) => requiredNumbers.every(entries[i].tokens.contains))
+                  .toList();
+          final subset = [for (final i in pool) entries[i]];
+          final precise = exactTrack(query, subset);
+          if (precise == -2) break;
+          if (precise >= 0) {
+            index = pool[precise];
+            break;
+          }
+          final local =
+              matchTrackTitle(query, [for (final e in subset) e.title]);
+          if (local >= 0 && exactTrack(subset[local].title, entries) != -2) {
+            index = pool[local];
+            break;
+          }
+        }
       }
     }
-
-    onStatus?.call('Подбираю похожие (вектора)…');
-    DevLog.log(
-        'подбор',
-        'Векторный подбор без учёта регистра: запрос «${normalizeTitle(query)}», '
-        'каталог: ${titleNames.map(normalizeTitle).join(' | ')}');
-    var index = matchTrackTitle(query, titleNames);
-    if (index < 0) {
-      // Запасной путь: та же фраза без командных слов.
-      final stripped = stripCommandWords(normalizeTitle(translated));
-      if (stripped.isNotEmpty && normalizeTitle(stripped) != normalizeTitle(query)) {
-        DevLog.log('подбор', 'Пробую без командных слов: «$stripped»');
-        index = matchTrackTitle(stripped, titleNames);
-      }
-    }
-    if (index < 0) {
-      DevLog.log('подбор', 'Нет похожего названия для «$query»', error: true);
-      return '«$query»: похожего названия среди ${tracks.length} треков нет — уточните';
-    }
-    DevLog.log('подбор', '«$query» → «${tracks[index].trackName}»');
-    await PlayerService.instance.playSingle(tracks[index].toPlayerTrack());
-    DevLog.log('плеер', 'Запущен «${tracks[index].trackName}»');
-    return 'Запущен «${tracks[index].trackName}»';
+    if (index < 0) return 'Нет уверенного совпадения для «$key»';
+    final t = tracks[index];
+    if (play) await PlayerService.instance.playSingle(t.toPlayerTrack());
+    final result =
+        '${play ? "Запущен" : "Найден"} «${t.trackName}» — ${t.artistName}';
+    report(result);
+    return result;
   }
 }

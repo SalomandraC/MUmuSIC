@@ -10,8 +10,8 @@ String normalizeTitle(String value) {
   result =
       result.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
   result = foldRussianNumbers(result);
-  result = result
-      .replaceAll(RegExp(r'four (?:hundred|houndred)(?: and)? four'), '404');
+  result = result.replaceAllMapped(
+      RegExp(r'([a-zа-яё])([0-9])'), (m) => '${m[1]} ${m[2]}');
   result = result.replaceAllMapped(
       RegExp(r'([0-9])([a-zа-яё])'), (m) => '${m[1]} ${m[2]}');
   return result.trim();
@@ -20,16 +20,39 @@ String normalizeTitle(String value) {
 /// Слова команды, которые не являются названием трека. Используются
 /// как запасной путь подбора, если модель не извлекла название.
 const commandWords = {
-  'play', 'track', 'me', 'song', 'please', 'the', 'a',
-  'включи', 'включить', 'включи мне', 'поставь', 'поставить', 'запусти',
-  'запустить', 'играй', 'сыграй', 'трек', 'песню', 'песня', 'музыку',
-  'композицию', 'давай', 'эй', 'ну', 'пожалуйста',
+  'play',
+  'track',
+  'me',
+  'song',
+  'please',
+  'the',
+  'a',
+  'включи',
+  'включить',
+  'мне',
+  'номер',
+  'врубить',
+  'поставь',
+  'поставить',
+  'запусти',
+  'запустить',
+  'играй',
+  'сыграй',
+  'трек',
+  'песню',
+  'песня',
+  'музыку',
+  'композицию',
+  'давай',
+  'эй',
+  'ну',
+  'пожалуйста',
 };
 
 /// Убирает командные слова из нормализованной фразы — остаётся название.
 String stripCommandWords(String normalized) => normalized
     .split(' ')
-    .where((word) => !commandWords.contains(word))
+    .skipWhile((w) => commandWords.contains(w) && w != 'the' && w != 'a')
     .join(' ');
 
 /// Подбор записи каталога. Точное совпадение играет первую запись
@@ -74,8 +97,8 @@ int matchTrackTitle(String query, List<String> titles) {
 
 /// Лучший кандидат по косинусу векторов триграмм, если он проходит порог
 /// [floor] и отрыв [margin] от второго места.
-int? _bestByCosine(String query, List<String> names,
-    bool Function(String) digitsOk,
+int? _bestByCosine(
+    String query, List<String> names, bool Function(String) digitsOk,
     {double floor = 0.45, double margin = 0.08}) {
   final queryVector = _vector(query);
   var best = -1;
@@ -110,11 +133,39 @@ String _skeleton(String normalized) {
 }
 
 const _translit = {
-  'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e',
-  'ж': 'z', 'з': 'z', 'и': 'i', 'й': '', 'к': 'k', 'л': 'l', 'м': 'm',
-  'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
-  'ф': 'f', 'х': 'h', 'ц': 'c', 'ч': 'c', 'ш': 's', 'щ': 's', 'ъ': '',
-  'ы': 'i', 'ь': '', 'э': 'e', 'ю': 'u', 'я': 'a',
+  'а': 'a',
+  'б': 'b',
+  'в': 'v',
+  'г': 'g',
+  'д': 'd',
+  'е': 'e',
+  'ё': 'e',
+  'ж': 'z',
+  'з': 'z',
+  'и': 'i',
+  'й': '',
+  'к': 'k',
+  'л': 'l',
+  'м': 'm',
+  'н': 'n',
+  'о': 'o',
+  'п': 'p',
+  'р': 'r',
+  'с': 's',
+  'т': 't',
+  'у': 'u',
+  'ф': 'f',
+  'х': 'h',
+  'ц': 'c',
+  'ч': 'c',
+  'ш': 's',
+  'щ': 's',
+  'ъ': '',
+  'ы': 'i',
+  'ь': '',
+  'э': 'e',
+  'ю': 'u',
+  'я': 'a',
 };
 
 /// Символьные триграммы с граничными пробелами: ловят опечатки и
@@ -150,4 +201,101 @@ double _cosine(Map<String, double> a, Map<String, double> b) {
   }
   if (normA == 0 || normB == 0) return 0;
   return dot / math.sqrt(normA * normB);
+}
+
+/// Features shared by repeated searches; edits produce a different cache key.
+class SearchEntry {
+  final String title, artist;
+  late final text = _vector('$title $artist');
+  late final sound = _vector(_skeleton(title));
+  late final tokens = '$title $artist'.split(' ').toSet();
+  SearchEntry._(this.title, this.artist);
+  static final _cache = <(String, String), SearchEntry>{};
+  static SearchEntry of(String name, String author) {
+    final key = (name, author);
+    if (_cache.length >= 8192 && !_cache.containsKey(key))
+      _cache.remove(_cache.keys.first);
+    return _cache.putIfAbsent(
+        key, () => SearchEntry._(normalizeTitle(name), normalizeTitle(author)));
+  }
+}
+
+/// Inverted trigram index over the current ordered catalogue. Rebuild after
+/// import, deletion, rename or reorder so returned indices stay valid.
+class _CatalogIndex {
+  final List<SearchEntry> entries;
+  final text = <String, List<(int, double)>>{};
+  final sound = <String, List<(int, double)>>{};
+  _CatalogIndex(List<SearchEntry> source) : entries = List.of(source) {
+    for (var i = 0; i < entries.length; i++) {
+      _add(text, entries[i].text, i);
+      _add(sound, entries[i].sound, i);
+    }
+  }
+  static void _add(
+      Map<String, List<(int, double)>> index, Map<String, double> v, int id) {
+    final norm = math.sqrt(v.values.fold<double>(0, (a, b) => a + b * b));
+    for (final e in v.entries) {
+      (index[e.key] ??= []).add((id, e.value / norm));
+    }
+  }
+
+  Map<int, double> score(String query, Map<String, List<(int, double)>> index) {
+    final v = _vector(query);
+    final norm = math.sqrt(v.values.fold<double>(0, (a, b) => a + b * b));
+    final scores = <int, double>{};
+    for (final e in v.entries) {
+      final weight = e.value / norm;
+      for (final (id, value) in index[e.key] ?? const <(int, double)>[]) {
+        scores[id] = (scores[id] ?? 0) + weight * value;
+      }
+    }
+    return scores;
+  }
+
+  bool matches(List<SearchEntry> source) {
+    if (source.length != entries.length) return false;
+    for (var i = 0; i < entries.length; i++) {
+      if (!identical(source[i], entries[i])) return false;
+    }
+    return true;
+  }
+}
+
+_CatalogIndex? _lastIndex;
+List<int> candidatesFor(String query, List<SearchEntry> entries) {
+  var index = _lastIndex;
+  if (index == null || !index.matches(entries)) {
+    index = _CatalogIndex(entries);
+    _lastIndex = index;
+  }
+  final numbers = RegExp(r'\d+').allMatches(query).map((m) => m[0]!).toSet();
+  final scores = index.score(query, index.text);
+  index.score(_skeleton(query), index.sound).forEach((id, s) {
+    scores[id] = math.max(scores[id] ?? 0, s);
+  });
+  final ids = scores.keys
+      .where((i) => numbers.every(entries[i].tokens.contains))
+      .toList()
+    ..sort((a, b) {
+      final cmp = scores[b]!.compareTo(scores[a]!);
+      return cmp == 0 ? a.compareTo(b) : cmp;
+    });
+  return ids.take(12).toList();
+}
+
+int exactTrack(String key, List<SearchEntry> entries) {
+  final matches = <int>[];
+  for (var i = 0; i < entries.length; i++) {
+    final e = entries[i];
+    if (key == e.title ||
+        key == '${e.title} ${e.artist}' ||
+        key == '${e.artist} ${e.title}') matches.add(i);
+  }
+  if (matches.isEmpty) return -1;
+  final first = entries[matches.first];
+  return matches.every((i) =>
+          entries[i].title == first.title && entries[i].artist == first.artist)
+      ? matches.first
+      : -2;
 }
