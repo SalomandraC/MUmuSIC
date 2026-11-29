@@ -27,11 +27,17 @@ class SpeechService {
   Timer? _silenceTimer;
   bool _running = false;
   bool _completed = false;
+  bool _starting = false;
+  bool _diagnostic = false;
+  String _lastPartial = '';
+  void Function(String text, bool finished)? _preview;
   String _lang = 'en';
   bool _langRestored = false;
 
   /// Текущий язык распознавания: 'en' или 'ru'.
   String get lang => _lang;
+
+  bool ownsPreview(void Function(String, bool) callback) => _preview == callback;
 
   void Function(String partial)? onPartial;
   void Function(String phrase)? onResult;
@@ -68,9 +74,17 @@ class SpeechService {
       DevLog.log('голос', 'Разрешение на микрофон выдано');
       return true;
     }
-    onError?.call(
+    _reportError(
         'Нет разрешения на микрофон — выдайте его в настройках приложения');
     return false;
+  }
+
+  void _reportError(String message) {
+    if (_diagnostic) {
+      _preview?.call(message, true);
+    } else {
+      onError?.call(message);
+    }
   }
 
   /// Развертывает модель Vosk текущего языка и поднимает сервис микрофона.
@@ -90,16 +104,24 @@ class SpeechService {
     // пока нативная сторона слушает микрофон.
     _service!.onPartial().listen((json) {
       final text = (jsonDecode(json) as Map?)?['partial'] as String? ?? '';
-      if (text.isNotEmpty) {
+      if (_running && !_completed && text.isNotEmpty) {
         _armSilenceTimer();
-        onPartial?.call(text);
+        if (text != _lastPartial) {
+          _lastPartial = text;
+          DevLog.log('микрофон', 'Слышу: «$text»');
+          if (_diagnostic) {
+            _preview?.call(text, false);
+          } else {
+            onPartial?.call(text);
+          }
+        }
       }
     });
     _service!.onResult().listen((json) {
       final text = (jsonDecode(json) as Map?)?['text'] as String? ?? '';
       // Пользователь ещё держит кнопку, но сделал паузу: Vosk уже
       // завершил высказывание — считаем это финалом сессии.
-      _finish(text);
+      if (_running) _finish(text);
     });
     DevLog.log('голос',
         'Модель Vosk готова: локальное распознавание, $_sampleRate Гц');
@@ -110,15 +132,22 @@ class SpeechService {
     _completed = true;
     _stop();
     DevLog.log('голос', 'Итог Vosk: ${text.isEmpty ? 'пусто' : '«$text»'}');
-    onResult?.call(text);
+    if (_diagnostic) {
+      _preview?.call(text.isEmpty ? 'Речь не распознана' : text, true);
+    } else {
+      onResult?.call(text);
+    }
+    _preview = null;
   }
 
   /// Страховка от «нажал и молчит»: останавливает слушание по простою.
   void _armSilenceTimer() {
     _silenceTimer?.cancel();
     _silenceTimer = Timer(const Duration(seconds: 12), () {
+      _completed = true;
       _stop();
-      onError?.call('Голос не услышан — нажмите микрофон и говорите сразу');
+      _reportError('Голос не услышан — нажмите микрофон и говорите сразу');
+      _preview = null;
     });
   }
 
@@ -134,8 +163,16 @@ class SpeechService {
   }
 
   /// Нажали (зажали) микрофон: начинает локальное прослушивание.
-  Future<void> begin() async {
-    if (_running) return;
+  Future<void> begin({void Function(String, bool)? preview}) async {
+    if (_running || _starting) {
+      preview?.call('Микрофон уже используется', true);
+      return;
+    }
+    _starting = true;
+    _diagnostic = preview != null;
+    _preview = preview;
+    _lastPartial = '';
+    try {
     if (!_langRestored) {
       // Язык, выбранный в настройках при прошлом запуске.
       _lang = await AppDatabase.getVoiceLang();
@@ -146,7 +183,6 @@ class SpeechService {
     if (!await _ensurePermission()) return;
     _running = true;
     _completed = false;
-    try {
       await _ensureService();
       await _service!.start();
       _armSilenceTimer();
@@ -154,7 +190,10 @@ class SpeechService {
     } catch (e, st) {
       DevLog.error('голос', e, st);
       _running = false;
-      onError?.call('Не удалось запустить распознавание: $e');
+      _reportError('Не удалось запустить распознавание: $e');
+    } finally {
+      _starting = false;
+      if (!_running) _preview = null;
     }
   }
 
@@ -184,6 +223,7 @@ class SpeechService {
     if (!_running) return;
     DevLog.log('голос', 'Слушание отменено пользователем');
     _completed = true;
+    _preview = null;
     await _stop();
   }
 }

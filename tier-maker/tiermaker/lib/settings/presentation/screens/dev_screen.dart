@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mumusic/core/audio/voice_command.dart';
 import 'package:mumusic/core/global_widgets/panel_header.dart';
 import 'package:mumusic/core/services/dev_log.dart';
+import 'package:mumusic/core/services/speech_service.dart';
 
 /// Страница «Режим разработчика»: журнал конвейера голосового запуска
 /// (распознавание, модель, подбор, ошибки с трейсами) и запуск команды
@@ -18,9 +19,47 @@ class _DevScreenState extends State<DevScreen> {
 
   SearchMode _mode = SearchMode.auto;
   bool _busy = false;
+  bool _micActive = false;
+  bool _micStarting = false;
+  String _heard = '';
+
+  void _showSpeech(String text, bool finished) {
+    if (!mounted) return;
+    setState(() {
+      _micActive = !finished;
+      _heard = finished ? 'Итог: $text' : 'Слышу: $text';
+    });
+  }
+
+  Future<void> _toggleMicrophone() async {
+    final speech = SpeechService.instance;
+    if (_micActive) {
+      await speech.end();
+      return;
+    }
+    setState(() {
+      _micStarting = true;
+      _micActive = true;
+      _heard = 'Подготовка микрофона…';
+    });
+    await speech.begin(preview: _showSpeech);
+    if (!mounted) {
+      if (speech.ownsPreview(_showSpeech)) await speech.cancel();
+      return;
+    }
+    setState(() {
+      _micStarting = false;
+      if (_micActive && _heard == 'Подготовка микрофона…') {
+        _heard = 'Говорите…';
+      }
+    });
+  }
 
   @override
   void dispose() {
+    if (!_micStarting && SpeechService.instance.ownsPreview(_showSpeech)) {
+      SpeechService.instance.cancel();
+    }
     _command.dispose();
     super.dispose();
   }
@@ -51,6 +90,18 @@ class _DevScreenState extends State<DevScreen> {
               name: 'Режим разработчика',
               showBackButton: true,
               onBackClick: () => Navigator.of(context).pop(),
+            ),
+            ListTile(
+              title: const Text('Ввод микрофона'),
+              subtitle: Text(
+                  _heard.isEmpty ? 'Проверить распознавание речи' : _heard,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis),
+              trailing: IconButton(
+                tooltip: _micActive ? 'Завершить запись' : 'Проверить микрофон',
+                onPressed: _micStarting ? null : _toggleMicrophone,
+                icon: Icon(_micActive ? Icons.stop : Icons.mic),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
