@@ -7,6 +7,7 @@ import 'package:mumusic/domain/usecases/create_playlist_usecase.dart';
 import 'package:mumusic/di/dependency_injection.dart';
 import 'package:mumusic/playlists/presentation/widgets/playlist_item.dart';
 import 'package:mumusic/app/app_routes.dart';
+import 'mood_playlists_screen.dart';
 
 class PlaylistsScreen extends StatefulWidget {
   const PlaylistsScreen({super.key});
@@ -109,6 +110,14 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
             const PanelHeader(
               name: 'Плейлисты',
               showBackButton: true,
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Подобрать по настроению'),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MoodPlaylistsScreen()));
+                if (mounted) await _loadPlaylists();
+              },
             ),
             Expanded(
               child: Container(

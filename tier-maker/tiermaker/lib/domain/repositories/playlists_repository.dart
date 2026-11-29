@@ -14,6 +14,7 @@ abstract class PlaylistsRepository {
     required String name,
     String description = '',
     String? coverImageUri,
+    List<TrackEntity> tracks = const [],
   });
 
   /// Обновить плейлист
