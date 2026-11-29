@@ -36,8 +36,16 @@ class VoiceCommand {
       for (final t in tracks) SearchEntry.of(t.trackName, t.artistName)
     ];
     final exact = exactTrack(key, entries);
+    final withArtist = exact < 0 && (mode == SearchMode.auto || mode == SearchMode.phone)
+        ? matchTitleByArtist(key, entries)
+        : null;
     var index = -1;
-    if (mode == SearchMode.auto && exact >= 0) {
+    if (withArtist != null) {
+      if (withArtist == -2) return 'Несколько совпадений — уточните название и исполнителя';
+      if (withArtist < 0) return 'Такое сочетание названия и исполнителя не найдено';
+      index = withArtist;
+      report('Совпали название и исполнитель');
+    } else if (mode == SearchMode.auto && exact >= 0) {
       index = exact;
       report('Точное совпадение');
     } else if (exact == -2) {
