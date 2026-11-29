@@ -36,6 +36,26 @@ class TracksApi {
     return headers;
   }
 
+  static Future<Map<String, dynamic>> moodRequest(String action, Map<String, dynamic> body) async {
+    final headers = await _getHeaders();
+    final response = await http.post(Uri.parse('${await getBaseUrl()}/tracks/mood-playlists/$action'),
+        headers: {...headers, 'Content-Type':'application/json'}, body: jsonEncode(body))
+        .timeout(const Duration(seconds: 70));
+    if (response.statusCode == 401) throw StateError('Войдите в аккаунт');
+    if (response.statusCode == 503) throw StateError('Разбор недоступен. Укажите условия вручную.');
+    if (response.statusCode != 200) throw StateError('Сервер вернул ошибку ${response.statusCode}');
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  static Future<String> resolveCatalogTrack(int id, String catalog) async {
+    final base = await getBaseUrl();
+    if (base != catalog) throw StateError('Этот плейлист относится к другому серверу');
+    final response = await http.get(Uri.parse('$base/tracks/$id'), headers: await _getHeaders())
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) throw StateError('Трек недоступен');
+    return Uri.parse(base).resolve(jsonDecode(response.body)['file_url'] as String).toString();
+  }
+
   static Future<Map<String, dynamic>> uploadTrack({
     required File file,
     required String title,

@@ -41,6 +41,7 @@ class PlaylistsRepositoryImpl implements PlaylistsRepository {
     required String name,
     String description = '',
     String? coverImageUri,
+    List<TrackEntity> tracks = const [],
   }) async {
     await _init();
     
@@ -49,7 +50,7 @@ class PlaylistsRepositoryImpl implements PlaylistsRepository {
       name: name,
       description: description,
       coverImageUri: coverImageUri,
-      tracks: [],
+      tracks: tracks,
     );
 
     final playlists = await getAllPlaylists();

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mumusic/core/audio/player_service.dart';
 import 'package:mumusic/core/audio/player_track.dart';
 import 'package:mumusic/core/api/guest_tracks_api.dart';
+import 'package:mumusic/core/api/tracks_api.dart';
 import 'package:mumusic/domain/entities/track.dart';
 import 'package:mumusic/home/domain/model/downloaded_track_model.dart';
 import 'package:mumusic/home/domain/model/network_track_model.dart';
@@ -12,9 +13,11 @@ extension TrackEntityPlayer on TrackEntity {
         id: 'entity:$id',
         title: trackName,
         artist: artistName,
-        source: previewUrl ?? '',
+        source: isCatalogTrack ? '' : previewUrl ?? '',
+        resolveSource: isCatalogTrack ? () => TracksApi.resolveCatalogTrack(-id, previewUrl!.substring('mumusic:'.length)) : null,
         artworkUrl: image,
       );
+  bool get isCatalogTrack => id < 0 && (previewUrl?.startsWith('mumusic:') ?? false);
 }
 
 extension DownloadedTrackPlayer on DownloadedTrack {
