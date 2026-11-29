@@ -44,6 +44,7 @@ class TracksApi {
     int? duration,
     String? notes,
     bool isPublic = false,
+    String analysisScope = 'fragment',
   }) async {
     try {
       final baseUrl = await getBaseUrl();
@@ -73,6 +74,7 @@ class TracksApi {
         request.fields['notes'] = notes;
       }
       request.fields['is_public'] = isPublic.toString();
+      request.fields['analysis_scope'] = analysisScope;
 
       final streamedResponse = await request.send().timeout(
             const Duration(seconds: 60),
