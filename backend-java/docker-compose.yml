@@ -66,5 +66,17 @@ services:
     stop_grace_period: 15s
     restart: unless-stopped
 
+  analysis:
+    build: ./analysis
+    environment:
+      DATABASE_URL: *db-url
+      STORAGE_ROOT: /data/storage
+    volumes:
+      - ../server/storage:/data/storage:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pgdata:

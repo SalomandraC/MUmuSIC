@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import '../api/tracks_api.dart';
+import '../app_database/track_metadata_store.dart';
 import '../api/sync_api.dart';
 import '../../data/datasources/local/local_storage_datasource.dart';
 import '../../home/domain/model/downloaded_track_model.dart';
@@ -24,6 +25,7 @@ class UploadService {
         title: track.trackName,
         artist: track.artistName,
         duration: duration,
+        analysisScope: await TrackMetadataStore.audioScope(file),
       );
 
       return result;
