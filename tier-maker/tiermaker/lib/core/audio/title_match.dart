@@ -299,3 +299,65 @@ int exactTrack(String key, List<SearchEntry> entries) {
       ? matches.first
       : -2;
 }
+
+/// null: обычный запрос без исполнителя; -1: пара не найдена; -2: неоднозначно.
+int? matchTitleByArtist(String key, List<SearchEntry> entries) {
+  final split = RegExp(r'^(.+) (?:от|by|исполнителя|группы) (.+)$').firstMatch(key);
+  if (split == null) return null;
+  final title = split[1]!, artist = split[2]!;
+  var best = -1, highest = 0.0, second = 0.0;
+  final seen = <(String, String)>{};
+  for (var i = 0; i < entries.length; i++) {
+    final entry = entries[i];
+    if (!seen.add((entry.title, entry.artist))) continue;
+    final artistScore = _spokenScore(artist, entry.artist, partial: true);
+    if (artistScore < .75) continue;
+    final titleScore = _spokenScore(title, entry.title);
+    if (titleScore < .72) continue;
+    final score = (titleScore + artistScore) / 2;
+    if (score > highest) {
+      second = highest;
+      highest = score;
+      best = i;
+    } else {
+      second = math.max(second, score);
+    }
+  }
+  if (best < 0) return -1;
+  return highest - second >= .06 ? best : -2;
+}
+
+double _spokenScore(String query, String field, {bool partial = false}) {
+  if (field.isEmpty) return 0;
+  if (query == field) return 1;
+  final words = field.split(' ');
+  final count = query.split(' ').length;
+  final options = {field};
+  if (partial) {
+    for (var i = 0; i + count <= words.length; i++) {
+      options.add(words.sublist(i, i + count).join(' '));
+    }
+  }
+  String sound(String s) => _skeleton(s.replaceAllMapped(
+      RegExp(r'c(?=[eiy])'), (_) => 's')).replaceAll(' ', '');
+  final a = sound(query);
+  final numbers = RegExp(r'\d+');
+  String digits(String s) => numbers.allMatches(s).map((m) => m[0]).join(',');
+  var best = 0.0;
+  for (final option in options) {
+    if (query == option) return .98;
+    final b = sound(option);
+    if (a.length < 3 || b.isEmpty || digits(query) != digits(option)) continue;
+    var row = List.generate(b.length + 1, (i) => i);
+    for (var i = 0; i < a.length; i++) {
+      final next = [i + 1];
+      for (var j = 0; j < b.length; j++) {
+        next.add(math.min(math.min(next.last, row[j + 1]) + 1,
+            row[j] + (a[i] == b[j] ? 0 : 1)));
+      }
+      row = next;
+    }
+    best = math.max(best, .97 * (1 - row.last / math.max(a.length, b.length)));
+  }
+  return best;
+}

@@ -23,13 +23,13 @@ class SpeechService {
   };
 
   vosk.SpeechService? _service;
-  vosk.Recognizer? _recognizer;
   Timer? _silenceTimer;
   bool _running = false;
   bool _completed = false;
   bool _starting = false;
   bool _diagnostic = false;
   String _lastPartial = '';
+  Completer<String>? _released;
   void Function(String text, bool finished)? _preview;
   String _lang = 'en';
   bool _langRestored = false;
@@ -60,7 +60,6 @@ class SpeechService {
       // Старый сервис уже мог быть остановлен.
     }
     _service = null;
-    _recognizer = null;
     DevLog.log('голос',
         'Язык распознавания: ${value == 'ru' ? 'русский' : 'английский'} (модель Vosk)');
     onLangChanged?.call();
@@ -98,7 +97,6 @@ class SpeechService {
     final model = await plugin.createModel(modelPath);
     final recognizer =
         await plugin.createRecognizer(model: model, sampleRate: _sampleRate);
-    _recognizer = recognizer;
     _service = await plugin.initSpeechService(recognizer);
     // Подписки живут всё время работы приложения: события приходят,
     // пока нативная сторона слушает микрофон.
@@ -121,7 +119,12 @@ class SpeechService {
       final text = (jsonDecode(json) as Map?)?['text'] as String? ?? '';
       // Пользователь ещё держит кнопку, но сделал паузу: Vosk уже
       // завершил высказывание — считаем это финалом сессии.
-      if (_running) _finish(text);
+      final released = _released;
+      if (released != null) {
+        if (!released.isCompleted) released.complete(text);
+      } else if (_running) {
+        _finish(text);
+      }
     });
     DevLog.log('голос',
         'Модель Vosk готова: локальное распознавание, $_sampleRate Гц');
@@ -130,7 +133,7 @@ class SpeechService {
   void _finish(String text) {
     if (_completed) return;
     _completed = true;
-    _stop();
+    if (_running) _stop();
     DevLog.log('голос', 'Итог Vosk: ${text.isEmpty ? 'пусто' : '«$text»'}');
     if (_diagnostic) {
       _preview?.call(text.isEmpty ? 'Речь не распознана' : text, true);
@@ -164,7 +167,7 @@ class SpeechService {
 
   /// Нажали (зажали) микрофон: начинает локальное прослушивание.
   Future<void> begin({void Function(String, bool)? preview}) async {
-    if (_running || _starting) {
+    if (_running || _starting || _released != null) {
       preview?.call('Микрофон уже используется', true);
       return;
     }
@@ -200,6 +203,8 @@ class SpeechService {
   /// Отпустили микрофон: останавливает запись и берёт финальный результат.
   Future<void> end() async {
     if (!_running) return;
+    final released = Completer<String>();
+    _released = released;
     _running = false;
     _silenceTimer?.cancel();
     _silenceTimer = null;
@@ -210,12 +215,14 @@ class SpeechService {
     }
     String text = '';
     try {
-      final json = await _recognizer?.getFinalResult();
-      text = (jsonDecode(json ?? '{}') as Map?)?['text'] as String? ?? '';
+      // Android sends the final transcript on the result stream when stopped.
+      text = await released.future.timeout(const Duration(milliseconds: 700),
+          onTimeout: () => _lastPartial);
     } on Exception catch (e) {
       DevLog.log('голос', 'Финальный результат Vosk: $e', error: true);
     }
-    _finish(text);
+    _released = null;
+    _finish(text.isEmpty ? _lastPartial : text);
   }
 
   /// Палец ушёл с кнопки / жест прерван: отмена без обработки результата.
