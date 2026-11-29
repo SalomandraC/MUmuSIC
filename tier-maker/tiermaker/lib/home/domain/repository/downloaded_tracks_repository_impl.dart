@@ -104,9 +104,6 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
       }
     }
 
-    debugPrint(
-        '📝 [DownloadedTracksRepository] Парсинг файла: $fileName -> "$artistName - $trackName"');
-
     return DownloadedTrack(
       filePath: file.path,
       fileName: fileName,
@@ -138,61 +135,12 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
 
       debugPrint(
           '📂 [DownloadedTracksRepository] Чтение файлов из директории...');
-      List<FileSystemEntity> entities;
-      try {
-        entities = directory.listSync(recursive: false);
-        debugPrint(
-            '📄 [DownloadedTracksRepository] Найдено элементов: ${entities.length}');
-
-        // Логируем все найденные элементы для диагностики
-        for (var entity in entities) {
-          if (entity is File) {
-            debugPrint('  📄 Файл: ${entity.path.split('/').last}');
-          } else if (entity is Directory) {
-            debugPrint('  📁 Директория: ${entity.path.split('/').last}');
-          }
-        }
-      } catch (e) {
-        debugPrint(
-            '❌ [DownloadedTracksRepository] Ошибка чтения директории: $e');
-        return [];
-      }
-
-      // Фильтруем файлы по расширению
-      final potentialFiles = entities.whereType<File>().where((file) {
-        final ext = file.path.toLowerCase();
-        return ext.endsWith('.m4a') ||
-            ext.endsWith('.mp3') ||
-            ext.endsWith('.mp4') ||
-            ext.endsWith('.aac') ||
-            ext.endsWith('.wav') ||
-            ext.endsWith('.flac');
-      }).toList();
-
-      debugPrint(
-          '🎵 [DownloadedTracksRepository] Найдено потенциальных аудио файлов: ${potentialFiles.length}');
-
-      // Проверяем существование и доступность файлов
-      final files = <File>[];
-      for (final file in potentialFiles) {
-        try {
-          if (await file.exists()) {
-            final size = await file.length();
-            debugPrint(
-                '✅ [DownloadedTracksRepository] Аудио файл подтвержден: ${file.path.split('/').last} (размер: $size байт)');
-            files.add(file);
-          } else {
-            debugPrint(
-                '⚠️ [DownloadedTracksRepository] Файл не существует: ${file.path}');
-          }
-        } catch (e) {
-          debugPrint(
-              '❌ [DownloadedTracksRepository] Ошибка проверки файла ${file.path}: $e');
-        }
-      }
-
-      debugPrint(
-          '🎵 [DownloadedTracksRepository] Найдено аудио файлов: ${files.length}');
+      // Listing already yields existing files. Read each file's timestamp once
+      // when constructing the track; no separate exists/length round trips.
+      final files = await directory.list(followLinks: false)
+          .where((entry) => entry is File && _isAudioFile(entry.path))
+          .cast<File>()
+          .toList();
 
       final parsed = files
           .map((file) {

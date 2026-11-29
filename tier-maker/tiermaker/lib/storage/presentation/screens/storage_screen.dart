@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/services.dart';
-import 'package:mumusic/core/audio/pocket_command.dart';
-import 'package:mumusic/core/audio/title_match.dart';
+import 'package:mumusic/core/audio/voice_command.dart';
+import 'package:mumusic/core/services/dev_log.dart';
+import 'package:mumusic/core/services/speech_service.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -29,33 +29,53 @@ class StorageScreen extends StatefulWidget {
 
 class _StorageScreenState extends State<StorageScreen> {
   bool _listening = false;
+  String? _voiceDebug;
 
-  Future<void> _voicePlay() async {
-    setState(() => _listening = true);
-    try {
-      final phrase = await const MethodChannel('mumusic/speech')
-          .invokeMethod<String>('listen');
-      if (!mounted || phrase == null || phrase.trim().isEmpty) return;
-      final title = await PocketCommand.extractTitle(phrase);
-      if (!mounted) return;
-      final index = matchTrackTitle(title, _tracks.map((t) => t.trackName).toList());
-      if (index < 0) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('«$phrase» — уточните название трека из хранилища.'),
-        ));
-        return;
-      }
-      await PlayerService.instance.playSingle(_tracks[index].toPlayerTrack());
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Голосовой запуск: $e'),
-        ));
-      }
-    } finally {
-      if (mounted) setState(() => _listening = false);
+  void _setVoiceDebug(String message) {
+    if (mounted) setState(() => _voiceDebug = message);
+  }
+
+  Future<void> _micDown() async {
+    setState(() {
+      _listening = true;
+      _voiceDebug = 'Говорите… (кнопку держите)';
+    });
+    await SpeechService.instance.begin();
+  }
+
+  Future<void> _micUp() async {
+    await SpeechService.instance.end();
+  }
+
+  Future<void> _micCancel() async {
+    await SpeechService.instance.cancel();
+    if (mounted) {
+      setState(() {
+        _listening = false;
+        _voiceDebug = 'Слушание отменено';
+      });
     }
   }
+
+  Future<void> _onPhrase(String phrase) async {
+    if (!mounted) return;
+    setState(() => _listening = false);
+    if (phrase.trim().isEmpty) {
+      DevLog.log('голос', 'Фраза не распознана');
+      _setVoiceDebug('Фраза не распознана — нажмите микрофон и говорите');
+      return;
+    }
+    DevLog.log('голос', 'Распознано: «$phrase»');
+    _setVoiceDebug('Распознано: «$phrase»');
+    try {
+      final summary = await VoiceCommand.run(phrase, catalog: _isLoading ? null : List.of(_tracks), onStatus: _setVoiceDebug);
+      _setVoiceDebug(summary);
+    } catch (e, st) {
+      DevLog.error('голос', e, st);
+      _setVoiceDebug('Ошибка голосового запуска: $e');
+    }
+  }
+
   final IDownloadedTracksRepository _repository =
       DownloadedTracksRepositoryImpl();
   late final GetDownloadedTracksUseCase _getDownloadedTracksUseCase;
@@ -75,6 +95,14 @@ class _StorageScreenState extends State<StorageScreen> {
     _deleteDownloadedTrackUseCase = DeleteDownloadedTrackUseCase(_repository);
     _importTracksUseCase = ImportTracksFromDownloadsUseCase(_repository);
     PlayerService.instance.addListener(_onPlayerChanged);
+    // Живая диагностика распознавания: что слышит служба, итог и ошибки.
+    SpeechService.instance.onPartial =
+        (text) => _setVoiceDebug('Слышу: «$text»');
+    SpeechService.instance.onResult = _onPhrase;
+    SpeechService.instance.onError = (message) {
+      if (mounted) setState(() => _listening = false);
+      _setVoiceDebug('Ошибка распознавания: $message');
+    };
     _loadTracks();
   }
 
@@ -434,10 +462,23 @@ class _StorageScreenState extends State<StorageScreen> {
                   ),
                 ),
                 if (Platform.isAndroid)
-                  IconButton(
-                    tooltip: 'Назвать трек по-английски',
-                    icon: Icon(_listening ? Icons.hourglass_top : Icons.mic),
-                    onPressed: _listening || _tracks.isEmpty || _isLoading ? null : _voicePlay,
+                  Tooltip(
+                    message: 'Зажмите и скажите «Play me track …»',
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (_) => _micDown(),
+                      onPointerUp: (_) => _micUp(),
+                      onPointerCancel: (_) => _micCancel(),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Icon(
+                          _listening ? Icons.mic : Icons.mic_none,
+                          color: _listening
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   ),
                 IconButton(
                   icon: _isLoading
@@ -452,6 +493,22 @@ class _StorageScreenState extends State<StorageScreen> {
                 ),
               ],
             ),
+            if (_voiceDebug != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(
+                  _voiceDebug!,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: _voiceDebug!.startsWith('Ошибка') ||
+                            _voiceDebug!.startsWith('Модель:') && _voiceDebug!.contains('нет однозначного')
+                        ? theme.colorScheme.error
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: OutlinedButton.icon(

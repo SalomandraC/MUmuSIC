@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mumusic/core/global_widgets/panel_header.dart';
 import 'package:mumusic/settings/presentation/providers/settings_provider.dart';
+import 'package:mumusic/core/app_database/app_database.dart';
+import 'package:mumusic/core/services/speech_service.dart';
+import 'package:mumusic/settings/presentation/screens/dev_screen.dart';
 import 'package:mumusic/settings/presentation/screens/theme_settings_screen.dart';
 import 'package:mumusic/settings/presentation/widgets/setting_support_functions.dart';
 import 'package:mumusic/core/services/upload_service.dart';
@@ -78,6 +81,21 @@ class SettingsScreen extends StatelessWidget {
                     icon: Icons.cloud_sync,
                     onTap: () => testBackendConnection(context),
                   ),
+                  SettingsItem(
+                    text: 'Язык голосового ввода',
+                    icon: Icons.record_voice_over,
+                    trailing: const _VoiceLangLabel(),
+                    onTap: () => _pickVoiceLanguage(context),
+                  ),
+                  SettingsItem(
+                    text: 'Режим разработчика',
+                    icon: Icons.developer_mode,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const DevScreen(),
+                      ),
+                    ),
+                  ),
                   if (!settingsModel.appModel.isGuest) ...[
                     const Divider(),
                     SettingsItem(
@@ -100,6 +118,28 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (context) => const SyncDialog(),
     );
+  }
+
+  Future<void> _pickVoiceLanguage(BuildContext context) async {
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Язык голосового ввода'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop('en'),
+            child: const Text('English — play me track four hundred four'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop('ru'),
+            child: const Text('Русский — включи трек четыреста четыре'),
+          ),
+        ],
+      ),
+    );
+    if (chosen != null) {
+      await SpeechService.instance.setLang(chosen);
+    }
   }
 
   void _showUserAgreement(BuildContext context) {
@@ -125,6 +165,44 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Подпись текущего языка голосового ввода рядом с пунктом настроек.
+class _VoiceLangLabel extends StatefulWidget {
+  const _VoiceLangLabel();
+
+  @override
+  State<_VoiceLangLabel> createState() => _VoiceLangLabelState();
+}
+
+class _VoiceLangLabelState extends State<_VoiceLangLabel> {
+  String _lang = 'en';
+
+  @override
+  void initState() {
+    super.initState();
+    SpeechService.instance.onLangChanged = _update;
+    _update();
+  }
+
+  Future<void> _update() async {
+    final lang = await AppDatabase.getVoiceLang();
+    if (mounted && lang != _lang) setState(() => _lang = lang);
+  }
+
+  @override
+  void dispose() {
+    SpeechService.instance.onLangChanged = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(
+        _lang == 'ru' ? 'Русский' : 'English',
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+      );
 }
 
 class SyncDialog extends StatefulWidget {

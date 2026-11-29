@@ -20,6 +20,7 @@ android {
     }
 
     defaultConfig {
+        ndk { abiFilters.addAll(listOf("arm64-v8a", "x86_64")) }
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -31,6 +32,16 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+    androidResources { noCompress += "gguf" }
+}
+
+tasks.named("preBuild") {
+    doFirst {
+        check(file("src/main/assets/pocket/model.gguf").length() == 191896672L) {
+            "Подготовьте веса: запустите scripts/prepare-pocket.ps1 из корня репозитория"
         }
     }
 }

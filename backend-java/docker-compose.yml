@@ -43,7 +43,11 @@ services:
       REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-7d}
       MEDIA_TOKEN_TTL: ${MEDIA_TOKEN_TTL:-7d}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      VOICE_SEARCH_MODEL: ${VOICE_SEARCH_MODEL:-qwen3:8b}
       STORAGE_ROOT: /data/storage
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # Файлы те же, что у старого сервера
     volumes:
       - ../server/storage:/data/storage
