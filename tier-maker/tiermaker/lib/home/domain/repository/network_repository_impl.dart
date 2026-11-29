@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:mumusic/core/app_database/track_metadata_store.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -88,6 +89,7 @@ class NetworkRepositoryImpl implements INetworkRepository {
 
       if (response.statusCode == 200) {
         await file.writeAsBytes(response.bodyBytes);
+        await TrackMetadataStore.markPreview(file);
         debugPrint('✅ [NetworkRepository] Файл скачан: $filePath');
         return filePath;
       } else {

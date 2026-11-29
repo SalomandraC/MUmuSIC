@@ -33,15 +33,15 @@ public class TrackRepository {
         this.jdbc = jdbc;
     }
 
-    public record NewTrack(String title, String artist, String album, Integer duration, String notes, boolean isPublic) {}
+    public record NewTrack(String title, String artist, String album, Integer duration, String notes, boolean isPublic, String scope) {}
 
     public Track create(long userId, NewTrack t, String filePath, String fileFormat, long fileSize) {
         return jdbc.queryForObject("""
-                INSERT INTO tracks (user_id, title, artist, album, duration, file_path, file_format, file_size, notes, is_public)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO tracks (user_id, title, artist, album, duration, file_path, file_format, file_size, notes, is_public,audio_scope)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 RETURNING *
                 """, MAPPER,
-                userId, t.title(), t.artist(), t.album(), t.duration(), filePath, fileFormat, fileSize, t.notes(), t.isPublic());
+                userId, t.title(), t.artist(), t.album(), t.duration(), filePath, fileFormat, fileSize, t.notes(), t.isPublic(), t.scope());
     }
 
     public Optional<Track> findById(long id) {

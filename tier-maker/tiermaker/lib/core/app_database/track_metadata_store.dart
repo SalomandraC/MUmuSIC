@@ -53,6 +53,19 @@ class TrackMetadataStore {
     }
   }
 
+  static Future<void> markPreview(File file) async {
+    final box = await _ensureBox();
+    final stat = await file.stat();
+    await box.put('preview:${file.path}', '${stat.size}:${stat.modified.microsecondsSinceEpoch}');
+  }
+
+  static Future<String> audioScope(File file) async {
+    final box = await _ensureBox();
+    final stat = await file.stat();
+    return box.get('preview:${file.path}') == '${stat.size}:${stat.modified.microsecondsSinceEpoch}'
+        ? 'preview' : 'fragment';
+  }
+
   static Future<void> put(String key, TrackMetadata meta) async {
     final box = await _ensureBox();
     final old = await get(key);
@@ -71,6 +84,7 @@ class TrackMetadataStore {
     final old = await get(key);
     if (old?.coverPath != null) await _deleteCover(old!.coverPath!);
     await box.delete(key);
+    if (key.startsWith('file:')) await box.delete('preview:${key.substring(5)}');
   }
 
   static Future<void> _deleteCover(String path) async {

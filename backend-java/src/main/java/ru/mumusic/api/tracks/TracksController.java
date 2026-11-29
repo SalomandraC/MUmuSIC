@@ -81,19 +81,23 @@ public class TracksController {
             throw invalid(List.of("title"), "Название не может быть пустым");
         }
 
+        String scope = req.getParameter("analysis_scope");
+        if (scope == null) scope = "fragment";
+        if (!Set.of("preview", "fragment", "full_track").contains(scope))
+            throw HttpError.badRequest("Неизвестный тип аудиоматериала");
         TrackRepository.NewTrack data = new TrackRepository.NewTrack(
                 title,
                 emptyToNull(req.getParameter("artist")),
                 emptyToNull(req.getParameter("album")),
                 duration == null || duration == 0 ? null : duration,
                 emptyToNull(req.getParameter("notes")),
-                "true".equals(req.getParameter("is_public"))
+                "true".equals(req.getParameter("is_public")), scope
         );
 
         // Сохраняем в users/{userId}/, папка создаётся автоматически
         Path accountDir = config.storageRoot().resolve("users").resolve(Long.toString(userId));
         Files.createDirectories(accountDir);
-        String sanitized = sanitize(originalName);
+        String sanitized = java.util.UUID.randomUUID() + ext;
         Path target = accountDir.resolve(sanitized);
         try (InputStream in = file.getInputStream()) {
             Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
