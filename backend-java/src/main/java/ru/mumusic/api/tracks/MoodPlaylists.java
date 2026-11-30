@@ -62,8 +62,8 @@ public class MoodPlaylists {
         try {
             var body = Map.of("model", model, "stream", false, "think", false, "format", schema(),
                     "messages", List.of(Map.of("role","system","content",instruction),
-                    Map.of("role","user","content",query.text())), "options",Map.of("temperature",0,"num_ctx",2048));
-            var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(60))
+                    Map.of("role","user","content",query.text())), "options",Map.of("temperature",0,"num_ctx",2048,"num_predict",256));
+            var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofMinutes(3))
                     .header("Content-Type","application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
             var reply = client.send(request,HttpResponse.BodyHandlers.ofString());
