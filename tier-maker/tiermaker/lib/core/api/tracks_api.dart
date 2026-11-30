@@ -40,7 +40,7 @@ class TracksApi {
     final headers = await _getHeaders();
     final response = await http.post(Uri.parse('${await getBaseUrl()}/tracks/mood-playlists/$action'),
         headers: {...headers, 'Content-Type':'application/json'}, body: jsonEncode(body))
-        .timeout(const Duration(seconds: 70));
+        .timeout(action == 'interpret' ? const Duration(seconds: 190) : const Duration(seconds: 30));
     if (response.statusCode == 401) throw StateError('Войдите в аккаунт');
     if (response.statusCode == 503) throw StateError('Разбор недоступен. Укажите условия вручную.');
     if (response.statusCode != 200) throw StateError('Сервер вернул ошибку ${response.statusCode}');
