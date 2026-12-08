@@ -29,13 +29,22 @@ extension DownloadedTrackPlayer on DownloadedTrack {
 }
 
 extension NetworkTrackPlayer on NetworkTrack {
-  PlayerTrack toPlayerTrack() => PlayerTrack(
-        id: 'network:$uniqueId',
-        title: trackName,
-        artist: artistName,
-        source: previewUrl ?? '',
-        artworkUrl: artworkUrl100,
-      );
+  PlayerTrack toPlayerTrack() {
+    final catalogBase =
+        (trackId ?? 0) < 0 && (previewUrl?.startsWith('mumusic:') ?? false)
+            ? previewUrl!.substring('mumusic:'.length)
+            : null;
+    return PlayerTrack(
+      id: 'network:$uniqueId',
+      title: trackName,
+      artist: artistName,
+      source: catalogBase == null ? previewUrl ?? '' : '',
+      resolveSource: catalogBase == null
+          ? null
+          : () => TracksApi.resolveCatalogTrack(-trackId!, catalogBase),
+      artworkUrl: artworkUrl100,
+    );
+  }
 }
 
 extension GuestTrackPlayer on GuestTrack {
