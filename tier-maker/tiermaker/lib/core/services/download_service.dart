@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:convert';
+import '../track_text.dart';
 import 'package:crypto/crypto.dart';
 import '../app_database/offline_catalog.dart';
 import 'package:flutter/foundation.dart';
@@ -35,12 +37,14 @@ class DownloadService {
       try {
         return await syncFiles(catalog, directory, rows, (url) async {
           final uri = Uri.parse(server).resolve(url);
-          if (uri.origin != Uri.parse(server).origin)
+          if (uri.origin != Uri.parse(server).origin) {
             throw StateError('Неверный адрес файла');
+          }
           final response =
               await client.get(uri).timeout(const Duration(seconds: 60));
-          if (response.statusCode != 200)
+          if (response.statusCode != 200) {
             throw HttpException('HTTP ${response.statusCode}');
+          }
           return response.bodyBytes;
         });
       } finally {
@@ -63,14 +67,15 @@ class DownloadService {
       final id = row['id'] as int;
       final previous = old[id];
       try {
-        final title = row['title'] as String;
-        final artist = row['artist'] as String? ?? '';
+        final title = readableTrackText(row['title'] as String);
+        final artist = readableTrackText(row['artist'] as String? ?? '');
         final size = int.parse(row['file_size'].toString());
         final analysis = row['analysis'] as Map<String, dynamic>?;
         final expected = analysis?['audio_hash'] as String?;
         final ext = row['file_format'];
-        if (!{'mp3', 'm4a', 'wav', 'flac', 'mp4'}.contains(ext) || size <= 0)
+        if (!{'mp3', 'm4a', 'wav', 'flac', 'mp4'}.contains(ext) || size <= 0) {
           throw const FormatException();
+        }
         final stem = _sanitizeFileName(
             '${artist.isEmpty ? 'Unknown Artist' : artist} - $title');
         File? file;
@@ -86,7 +91,15 @@ class DownloadService {
         final unique = File(
             '${directory.path}/$stem [${catalog.key.substring(0, 8)}-$id].$ext');
         if (file == null && expected != null) {
-          for (final candidate in [plain, unique]) {
+          final legacyStem =
+              _sanitizeFileName(latin1.decode(utf8.encode(stem)));
+          for (final candidate in [
+            plain,
+            unique,
+            if (legacyStem != stem &&
+                utf8.encode('$legacyStem.$ext').length <= 255)
+              File('${directory.path}/$legacyStem.$ext'),
+          ]) {
             if (await candidate.exists() &&
                 await candidate.length() == size &&
                 (await sha256.bind(candidate.openRead()).first).toString() ==
@@ -100,8 +113,9 @@ class DownloadService {
         if (file == null) {
           final bytes = await fetch(row['file_url'] as String);
           hash = sha256.convert(bytes).toString();
-          if (bytes.length != size || (expected != null && hash != expected))
+          if (bytes.length != size || (expected != null && hash != expected)) {
             throw const FormatException('Файл повреждён');
+          }
           file = await plain.exists() ? unique : plain;
           if (await file.exists()) {
             file = File(
@@ -137,8 +151,9 @@ class DownloadService {
         failed++;
         debugPrint(
             '[DownloadService] Не удалось синхронизировать трек $id (${e.runtimeType})');
-        if (previous != null && await previous.available())
+        if (previous != null && await previous.available()) {
           current[id] = previous;
+        }
       }
     }
     await catalog.save(current.values);

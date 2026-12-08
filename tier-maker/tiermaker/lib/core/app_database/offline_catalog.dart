@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'app_database.dart';
+import '../track_text.dart';
 
 class OfflineSong {
   final int id, seconds, size, modified;
@@ -48,8 +49,8 @@ class OfflineSong {
       };
   factory OfflineSong.fromJson(Map<String, dynamic> m) => OfflineSong(
       id: m['id'],
-      title: m['title'],
-      artist: m['artist'],
+      title: readableTrackText(m['title']),
+      artist: readableTrackText(m['artist']),
       path: m['path'],
       hash: m['hash'],
       seconds: m['seconds'],

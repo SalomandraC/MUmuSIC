@@ -1,4 +1,3 @@
-"""Сравнение извлечения намерения на локальной GGUF через Ollama (только стандартная библиотека)."""
 import json
 import time
 import urllib.request

@@ -7,7 +7,6 @@ import '../../home/domain/model/downloaded_track_model.dart';
 import 'package:mumusic/core/audio/pocket_command.dart';
 import 'package:mumusic/core/audio/player_adapters.dart';
 import 'package:mumusic/core/audio/player_service.dart';
-import 'package:mumusic/core/audio/ru_command.dart';
 import 'package:mumusic/core/audio/title_match.dart';
 import 'package:mumusic/core/services/dev_log.dart';
 import 'package:mumusic/home/domain/repository/downloaded_tracks_repository_impl.dart';
@@ -16,7 +15,7 @@ import 'package:mumusic/home/domain/usecase/get_downloaded_tracks_usecase.dart';
 enum SearchMode { auto, server, phone, model }
 
 class VoiceCommand {
-  static Future<bool> _hasNetwork() async {
+  static Future<bool> hasNetwork() async {
     if (!Platform.isAndroid) return true;
     try {
       return await const MethodChannel('mumusic/network')
@@ -44,23 +43,26 @@ class VoiceCommand {
         await GetDownloadedTracksUseCase(DownloadedTracksRepositoryImpl())
             .execute();
     if (tracks.isEmpty) return 'В хранилище нет треков';
-    final translated = translateRuCommand(phrase);
     final key = stripCommandWords(normalizeTitle(phrase));
     if (key.isEmpty) return 'Уточните название';
     final entries = [
       for (final t in tracks) SearchEntry.of(t.trackName, t.artistName)
     ];
     final exact = exactTrack(key, entries);
-    final withArtist = exact < 0 && (mode == SearchMode.auto || mode == SearchMode.phone)
-        ? matchTitleByArtist(key, entries)
-        : null;
+    final withArtist =
+        exact < 0 && (mode == SearchMode.auto || mode == SearchMode.phone)
+            ? matchTitleByArtist(key, entries)
+            : null;
     var index = -1;
     if (withArtist != null) {
-      if (withArtist == -2) return 'Несколько совпадений — уточните название и исполнителя';
-      if (withArtist < 0) return 'Такое сочетание названия и исполнителя не найдено';
+      if (withArtist == -2)
+        return 'Несколько совпадений — уточните название и исполнителя';
+      if (withArtist < 0)
+        return 'Такое сочетание названия и исполнителя не найдено';
       index = withArtist;
       report('Совпали название и исполнитель');
-    } else if (mode == SearchMode.auto && exact >= 0) {
+    } else if ((mode == SearchMode.auto || mode == SearchMode.phone) &&
+        exact >= 0) {
       index = exact;
       report('Точное совпадение');
     } else if (exact == -2) {
@@ -81,7 +83,7 @@ class VoiceCommand {
         return 'Число встречается в нескольких треках — уточните название или исполнителя';
       }
       var offline = mode == SearchMode.phone;
-      if (!offline && shortlist.isNotEmpty && !await _hasNetwork()) {
+      if (!offline && shortlist.isNotEmpty && !await hasNetwork()) {
         report('На телефоне нет активной сети');
         if (mode != SearchMode.auto) return 'Нет сети для серверного поиска';
         offline = true;
@@ -122,44 +124,33 @@ class VoiceCommand {
       } else if (shortlist.isEmpty && mode == SearchMode.auto) {
         offline = true;
       }
-      if (offline && mode == SearchMode.auto && shortlist.isNotEmpty) {
+      if (offline && shortlist.isNotEmpty) {
         final subset = [for (final i in shortlist) entries[i].title];
         final best = matchTrackTitle(key, subset);
         if (best >= 0 && exactTrack(subset[best], entries) >= 0) {
           index = shortlist[best];
           report('Офлайн: совпадение по индексу');
-        }
-      }
-      if (offline && index < 0) {
-        report('Телефон: извлечение названия Pocket');
-        var title = key;
-        try {
-          final parsed = await PocketCommand.extractTitle(translated);
-          if (parsed.trim().isNotEmpty) title = normalizeTitle(parsed);
-        } catch (e) {
-          report('Pocket: $e');
-        }
-        final requiredNumbers =
-            RegExp(r'\d+').allMatches(key).map((m) => m[0]!).toSet();
-        for (final query in {key, title}) {
-          final pool = query == key
-              ? shortlist
-              : candidatesFor(query, entries)
-                  .where(
-                      (i) => requiredNumbers.every(entries[i].tokens.contains))
-                  .toList();
-          final subset = [for (final i in pool) entries[i]];
-          final precise = exactTrack(query, subset);
-          if (precise == -2) break;
-          if (precise >= 0) {
-            index = pool[precise];
-            break;
-          }
-          final local =
-              matchTrackTitle(query, [for (final e in subset) e.title]);
-          if (local >= 0 && exactTrack(subset[local].title, entries) != -2) {
-            index = pool[local];
-            break;
+        } else {
+          final ids = pocketCandidates(key, entries, shortlist);
+          if (ids.isNotEmpty) {
+            report('Телефон: Pocket выбирает из ${ids.length} вариантов');
+            try {
+              final choice = await PocketCommand.choose(key, [
+                for (final id in ids)
+                  '${entries[id].title} — ${entries[id].artist}',
+              ]);
+              if (choice >= 0) {
+                final selected = entries[ids[choice]];
+                final ambiguous = exactTrack(selected.title, entries) == -2;
+                if (!ambiguous ||
+                    (selected.artist.isNotEmpty &&
+                        ' $key '.contains(' ${selected.artist} '))) {
+                  index = ids[choice];
+                }
+              }
+            } catch (e) {
+              report('Pocket: $e');
+            }
           }
         }
       }

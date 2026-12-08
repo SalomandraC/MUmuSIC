@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:mumusic/core/track_text.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mumusic/core/app_database/track_metadata_store.dart';
@@ -6,33 +7,25 @@ import 'package:mumusic/core/services/file_delete_service.dart';
 import '../model/downloaded_track_model.dart';
 import 'i_downloaded_tracks_repository.dart';
 
-/// Реализация репозитория для работы со скачанными треками
 class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
-  /// Получить директорию для скачанных треков
-  /// ВАЖНО: Должен использовать тот же путь, что и NetworkRepository и DownloadService
   Future<Directory> _getDownloadDirectory() async {
     if (Platform.isAndroid) {
-      // ПРИОРИТЕТ 1: Используем путь, где реально скачиваются файлы
-      // Это путь, который использует NetworkRepository
       try {
         final directory = Directory('/storage/emulated/0/Download/MuMuSIC');
         if (await directory.exists()) {
           debugPrint(
-              '✅ [DownloadedTracksRepository] Используется путь скачивания: ${directory.path}');
+              '[DownloadedTracksRepository] Используется путь скачивания: ${directory.path}');
           return directory;
         }
-        // Если директория не существует, пытаемся создать
         if (await _canCreateDirectory(directory)) {
           debugPrint(
-              '✅ [DownloadedTracksRepository] Создана директория скачивания: ${directory.path}');
+              '[DownloadedTracksRepository] Создана директория скачивания: ${directory.path}');
           return directory;
         }
       } catch (e) {
-        debugPrint(
-            '⚠️ [DownloadedTracksRepository] Ошибка пути скачивания: $e');
+        debugPrint('[DownloadedTracksRepository] Ошибка пути скачивания: $e');
       }
 
-      // ПРИОРИТЕТ 2: Fallback на директорию приложения (если основной путь недоступен)
       try {
         final directory = await getExternalStorageDirectory();
         if (directory != null) {
@@ -41,22 +34,20 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
             await downloadDir.create(recursive: true);
           }
           debugPrint(
-              '✅ [DownloadedTracksRepository] Используется fallback путь: ${downloadDir.path}');
+              '[DownloadedTracksRepository] Используется fallback путь: ${downloadDir.path}');
           return downloadDir;
         }
       } catch (e) {
         debugPrint(
-            '⚠️ [DownloadedTracksRepository] Ошибка получения fallback директории: $e');
+            '[DownloadedTracksRepository] Ошибка получения fallback директории: $e');
       }
-
-      // ПРИОРИТЕТ 3: Последний fallback - директория приложения
       final directory = await getApplicationDocumentsDirectory();
       final downloadDir = Directory('${directory.path}/Downloads/MuMuSIC');
       if (!await downloadDir.exists()) {
         await downloadDir.create(recursive: true);
       }
       debugPrint(
-          '✅ [DownloadedTracksRepository] Используется директория приложения: ${downloadDir.path}');
+          '[DownloadedTracksRepository] Используется директория приложения: ${downloadDir.path}');
       return downloadDir;
     } else if (Platform.isIOS) {
       final directory = await getApplicationDocumentsDirectory();
@@ -75,7 +66,6 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
     }
   }
 
-  /// Проверка возможности создания директории
   Future<bool> _canCreateDirectory(Directory directory) async {
     try {
       await directory.create(recursive: true);
@@ -85,14 +75,11 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
     }
   }
 
-  /// Парсинг имени файла для извлечения информации о треке
   DownloadedTrack _parseTrackFromFile(File file) {
     final fileName = file.path.split('/').last;
-    // Удаляем все поддерживаемые расширения аудио файлов
     final nameWithoutExt = fileName.replaceAll(
         RegExp(r'\.(m4a|mp3|mp4|aac|wav|flac)$', caseSensitive: false), '');
 
-    // Формат: "Artist - Track Name"
     String trackName = nameWithoutExt;
     String artistName = 'Неизвестный исполнитель';
 
@@ -107,8 +94,8 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
     return DownloadedTrack(
       filePath: file.path,
       fileName: fileName,
-      trackName: trackName,
-      artistName: artistName,
+      trackName: readableTrackText(trackName),
+      artistName: readableTrackText(artistName),
       dateAdded: file.lastModifiedSync(),
     );
   }
@@ -118,26 +105,24 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
     try {
       final directory = await _getDownloadDirectory();
       debugPrint(
-          '📁 [DownloadedTracksRepository] Проверка директории: ${directory.path}');
+          '[DownloadedTracksRepository] Проверка директории: ${directory.path}');
 
       if (!await directory.exists()) {
         debugPrint(
-            '⚠️ [DownloadedTracksRepository] Директория не существует, создание...');
+            '[DownloadedTracksRepository] Директория не существует, создание...');
         try {
           await directory.create(recursive: true);
           debugPrint('✅ [DownloadedTracksRepository] Директория создана');
         } catch (e) {
           debugPrint(
-              '❌ [DownloadedTracksRepository] Не удалось создать директорию: $e');
+              '[DownloadedTracksRepository] Не удалось создать директорию: $e');
           return [];
         }
       }
 
-      debugPrint(
-          '📂 [DownloadedTracksRepository] Чтение файлов из директории...');
-      // Listing already yields existing files. Read each file's timestamp once
-      // when constructing the track; no separate exists/length round trips.
-      final files = await directory.list(followLinks: false)
+      debugPrint('[DownloadedTracksRepository] Чтение файлов из директории...');
+      final files = await directory
+          .list(followLinks: false)
           .where((entry) => entry is File && _isAudioFile(entry.path))
           .cast<File>()
           .toList();
@@ -155,7 +140,6 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
           .whereType<DownloadedTrack>()
           .toList();
 
-      // Применяем пользовательские название и подпись
       final tracks = <DownloadedTrack>[];
       for (final t in parsed) {
         final meta = await TrackMetadataStore.get('file:${t.filePath}');
@@ -175,7 +159,6 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
               ));
       }
 
-      // Сортируем по дате добавления (новые первыми)
       tracks.sort((a, b) {
         final dateA = a.dateAdded ?? DateTime(1970);
         final dateB = b.dateAdded ?? DateTime(1970);
@@ -183,16 +166,16 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
       });
 
       debugPrint(
-          '✅ [DownloadedTracksRepository] Найдено скачанных треков: ${tracks.length}');
+          '[DownloadedTracksRepository] Найдено скачанных треков: ${tracks.length}');
       if (tracks.isEmpty) {
         debugPrint(
-            'ℹ️ [DownloadedTracksRepository] Список треков пуст. Проверьте путь: ${directory.path}');
+            '[DownloadedTracksRepository] Список треков пуст. Проверьте путь: ${directory.path}');
       }
       return tracks;
     } catch (e, stackTrace) {
       debugPrint(
-          '❌ [DownloadedTracksRepository] Критическая ошибка получения треков: $e');
-      debugPrint('❌ [DownloadedTracksRepository] Stack trace: $stackTrace');
+          ' [DownloadedTracksRepository] Критическая ошибка получения треков: $e');
+      debugPrint('[DownloadedTracksRepository] Stack trace: $stackTrace');
       return [];
     }
   }
@@ -200,28 +183,22 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
   @override
   Future<void> deleteDownloadedTrack(DownloadedTrack track) async {
     try {
-      // Если файла уже нет, просто убираем трек из списка без ошибки
       await FileDeleteService.delete(track.filePath);
       await TrackMetadataStore.remove('file:${track.filePath}');
-      debugPrint(
-          '✅ [DownloadedTracksRepository] Трек удален: ${track.filePath}');
+      debugPrint('[DownloadedTracksRepository] Трек удален: ${track.filePath}');
     } catch (e) {
-      debugPrint('❌ [DownloadedTracksRepository] Ошибка удаления трека: $e');
+      debugPrint('[DownloadedTracksRepository] Ошибка удаления трека: $e');
       rethrow;
     }
   }
 
-  /// Папка «Загрузки» телефона (Android)
   static const String _publicDownloadsPath = '/storage/emulated/0/Download';
 
-  /// Те же форматы, что отображаются во внутреннем хранилище
   static final RegExp _audioExtRegExp =
       RegExp(r'\.(m4a|mp3|mp4|aac|wav|flac)$', caseSensitive: false);
 
   bool _isAudioFile(String path) => _audioExtRegExp.hasMatch(path);
 
-  /// Обход папки с ограничением глубины. Ошибки доступа к отдельным
-  /// подпапкам пропускаются, чтобы не прерывать весь поиск
   Future<void> _collectAudioFiles(
     Directory dir,
     String excludePath,
@@ -256,7 +233,7 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
     final downloads = Directory(_publicDownloadsPath);
     if (!await downloads.exists()) {
       debugPrint(
-          '⚠️ [DownloadedTracksRepository] Папка загрузок не найдена: $_publicDownloadsPath');
+          '[DownloadedTracksRepository] Папка загрузок не найдена: $_publicDownloadsPath');
       return [];
     }
 
@@ -286,10 +263,10 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
         .whereType<DownloadedTrack>()
         .toList();
 
-    tracks.sort((a, b) =>
-        a.fileName.toLowerCase().compareTo(b.fileName.toLowerCase()));
+    tracks.sort(
+        (a, b) => a.fileName.toLowerCase().compareTo(b.fileName.toLowerCase()));
     debugPrint(
-        '📥 [DownloadedTracksRepository] Доступно для импорта: ${tracks.length}');
+        '[DownloadedTracksRepository] Доступно для импорта: ${tracks.length}');
     return tracks;
   }
 
@@ -306,9 +283,9 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
         final source = File(track.filePath);
         if (!await source.exists()) continue;
 
-        // Если файл с таким именем уже есть, добавляем суффикс (1), (2)...
         final dot = track.fileName.lastIndexOf('.');
-        final base = dot > 0 ? track.fileName.substring(0, dot) : track.fileName;
+        final base =
+            dot > 0 ? track.fileName.substring(0, dot) : track.fileName;
         final ext = dot > 0 ? track.fileName.substring(dot) : '';
         var target = File('${targetDir.path}/${track.fileName}');
         var n = 1;
@@ -320,10 +297,10 @@ class DownloadedTracksRepositoryImpl implements IDownloadedTracksRepository {
         await source.copy(target.path);
         imported++;
         debugPrint(
-            '✅ [DownloadedTracksRepository] Импортирован: ${track.fileName}');
+            '[DownloadedTracksRepository] Импортирован: ${track.fileName}');
       } catch (e) {
         debugPrint(
-            '❌ [DownloadedTracksRepository] Ошибка импорта ${track.fileName}: $e');
+            '[DownloadedTracksRepository] Ошибка импорта ${track.fileName}: $e');
       }
     }
     return imported;

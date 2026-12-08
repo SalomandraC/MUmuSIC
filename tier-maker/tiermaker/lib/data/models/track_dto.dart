@@ -1,4 +1,5 @@
 import '../../domain/entities/track.dart';
+import '../../core/track_text.dart';
 
 /// DTO модель трека из iTunes API
 class TrackDto {
@@ -67,8 +68,8 @@ class TrackDto {
     return TrackEntity(
       metadataKey: metadataKey,
       id: trackId,
-      trackName: trackName ?? '',
-      artistName: artistName ?? '',
+      trackName: readableTrackText(trackName ?? ''),
+      artistName: readableTrackText(artistName ?? ''),
       trackTime: trackTime,
       image: artworkUrl100,
       previewUrl: previewUrl,

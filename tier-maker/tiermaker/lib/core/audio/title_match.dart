@@ -99,7 +99,9 @@ int? _bestByCosine(
 }
 
 String _skeleton(String normalized) {
+  // The English article is often transcribed as «зе», «зэ» or «дэ».
   var result = normalized
+      .replaceAll(RegExp(r'(^| )(зе|зэ|дэ)(?= )'), ' the')
       .replaceAll('ph', 'f')
       .replaceAll('ck', 'k')
       .replaceAll('gh', '')
@@ -255,6 +257,39 @@ List<int> candidatesFor(String query, List<SearchEntry> entries) {
   return ids.take(12).toList();
 }
 
+// Pocket may only choose among plausible matches. Compare numbers in order,
+// including repetitions. Artist numbers matter only for a title + artist query.
+List<int> pocketCandidates(
+    String key, List<SearchEntry> entries, List<int> ids) {
+  final number = RegExp(r'\d+');
+  String digits(String s) => number.allMatches(s).map((m) => m[0]).join(',');
+  final required = digits(key);
+  final letters = _vector(key);
+  final sound = _vector(_skeleton(key));
+  final seen = <(String, String)>{};
+  final scores = <int, double>{};
+  for (final id in ids) {
+    final e = entries[id];
+    if (e.title.isEmpty || !seen.add((e.title, e.artist))) continue;
+    for (final field in {
+      e.title,
+      '${e.title} ${e.artist}',
+      '${e.artist} ${e.title}'
+    }) {
+      if (digits(field) != required) continue;
+      final literal = _cosine(letters, _vector(field));
+      final phonetic = _cosine(sound, _vector(_skeleton(field)));
+      if (literal < .45 && phonetic < .55) continue;
+      scores[id] = math.max(scores[id] ?? 0.0, math.max(literal, phonetic));
+    }
+  }
+  final ranked = scores.keys.toList()
+    ..sort((a, b) => scores[b]!.compareTo(scores[a]!));
+  if (ranked.isEmpty) return [];
+  final floor = scores[ranked.first]! - .12;
+  return ranked.where((id) => scores[id]! >= floor).take(5).toList();
+}
+
 int exactTrack(String key, List<SearchEntry> entries) {
   final matches = <int>[];
   for (var i = 0; i < entries.length; i++) {
@@ -272,7 +307,8 @@ int exactTrack(String key, List<SearchEntry> entries) {
 }
 
 int? matchTitleByArtist(String key, List<SearchEntry> entries) {
-  final split = RegExp(r'^(.+) (?:от|by|исполнителя|группы) (.+)$').firstMatch(key);
+  final split =
+      RegExp(r'^(.+) (?:от|by|исполнителя|группы) (.+)$').firstMatch(key);
   if (split == null) return null;
   final title = split[1]!, artist = split[2]!;
   var best = -1, highest = 0.0, second = 0.0;
@@ -308,8 +344,9 @@ double _spokenScore(String query, String field, {bool partial = false}) {
       options.add(words.sublist(i, i + count).join(' '));
     }
   }
-  String sound(String s) => _skeleton(s.replaceAllMapped(
-      RegExp(r'c(?=[eiy])'), (_) => 's')).replaceAll(' ', '');
+  String sound(String s) =>
+      _skeleton(s.replaceAllMapped(RegExp(r'c(?=[eiy])'), (_) => 's'))
+          .replaceAll(' ', '');
   final a = sound(query);
   final numbers = RegExp(r'\d+');
   String digits(String s) => numbers.allMatches(s).map((m) => m[0]).join(',');
