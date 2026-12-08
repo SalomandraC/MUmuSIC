@@ -5,12 +5,6 @@ import 'package:mumusic/core/services/dev_log.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:vosk_flutter_fixed/vosk_flutter.dart' as vosk;
 
-/// Голосовой ввод «зажать и говорить»: локальное распознавание Vosk
-/// работает полностью на устройстве — без системных служб распознавания
-/// и без интернета. Язык ('en'/'ru') выбирается в настройках приложения
-/// и подгружает соответствующую модель Vosk. Промежуточные результаты
-/// приходят в [onPartial] («что сейчас слышно»), итоговая фраза — в
-/// [onResult], ошибки — в [onError].
 class SpeechService {
   SpeechService._();
 
@@ -34,7 +28,6 @@ class SpeechService {
   String _lang = 'en';
   bool _langRestored = false;
 
-  /// Текущий язык распознавания: 'en' или 'ru'.
   String get lang => _lang;
 
   bool ownsPreview(void Function(String, bool) callback) => _preview == callback;
@@ -43,21 +36,17 @@ class SpeechService {
   void Function(String phrase)? onResult;
   void Function(String message)? onError;
 
-  /// Уведомляется при смене языка (для подписи в настройках).
   void Function()? onLangChanged;
 
-  /// Выбор языка из настроек: подменяет модель при следующем нажатии.
   Future<void> setLang(String lang) async {
     final value = lang == 'ru' ? 'ru' : 'en';
     if (_langRestored && value == _lang) return;
     _lang = value;
     _langRestored = true;
     await AppDatabase.setVoiceLang(value);
-    // Модель другая — пересоздаём сервис распознавания.
     try {
       await _service?.dispose();
     } on Exception {
-      // Старый сервис уже мог быть остановлен.
     }
     _service = null;
     DevLog.log('голос',
@@ -86,7 +75,6 @@ class SpeechService {
     }
   }
 
-  /// Развертывает модель Vosk текущего языка и поднимает сервис микрофона.
   Future<void> _ensureService() async {
     if (_service != null) return;
     DevLog.log('голос',
@@ -98,8 +86,6 @@ class SpeechService {
     final recognizer =
         await plugin.createRecognizer(model: model, sampleRate: _sampleRate);
     _service = await plugin.initSpeechService(recognizer);
-    // Подписки живут всё время работы приложения: события приходят,
-    // пока нативная сторона слушает микрофон.
     _service!.onPartial().listen((json) {
       final text = (jsonDecode(json) as Map?)?['partial'] as String? ?? '';
       if (_running && !_completed && text.isNotEmpty) {
@@ -117,8 +103,6 @@ class SpeechService {
     });
     _service!.onResult().listen((json) {
       final text = (jsonDecode(json) as Map?)?['text'] as String? ?? '';
-      // Пользователь ещё держит кнопку, но сделал паузу: Vosk уже
-      // завершил высказывание — считаем это финалом сессии.
       final released = _released;
       if (released != null) {
         if (!released.isCompleted) released.complete(text);
@@ -143,7 +127,6 @@ class SpeechService {
     _preview = null;
   }
 
-  /// Страховка от «нажал и молчит»: останавливает слушание по простою.
   void _armSilenceTimer() {
     _silenceTimer?.cancel();
     _silenceTimer = Timer(const Duration(seconds: 12), () {
@@ -165,7 +148,6 @@ class SpeechService {
     }
   }
 
-  /// Нажали (зажали) микрофон: начинает локальное прослушивание.
   Future<void> begin({void Function(String, bool)? preview}) async {
     if (_running || _starting || _released != null) {
       preview?.call('Микрофон уже используется', true);
@@ -177,7 +159,6 @@ class SpeechService {
     _lastPartial = '';
     try {
     if (!_langRestored) {
-      // Язык, выбранный в настройках при прошлом запуске.
       _lang = await AppDatabase.getVoiceLang();
       _langRestored = true;
       DevLog.log('голос',
@@ -200,7 +181,6 @@ class SpeechService {
     }
   }
 
-  /// Отпустили микрофон: останавливает запись и берёт финальный результат.
   Future<void> end() async {
     if (!_running) return;
     final released = Completer<String>();
@@ -215,7 +195,6 @@ class SpeechService {
     }
     String text = '';
     try {
-      // Android sends the final transcript on the result stream when stopped.
       text = await released.future.timeout(const Duration(milliseconds: 700),
           onTimeout: () => _lastPartial);
     } on Exception catch (e) {
@@ -225,7 +204,6 @@ class SpeechService {
     _finish(text.isEmpty ? _lastPartial : text);
   }
 
-  /// Палец ушёл с кнопки / жест прерван: отмена без обработки результата.
   Future<void> cancel() async {
     if (!_running) return;
     DevLog.log('голос', 'Слушание отменено пользователем');

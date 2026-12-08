@@ -57,7 +57,6 @@ class AppDatabase {
     await box.put(_colorSchemeKey, json);
   }
 
-  /// Язык голосового ввода: 'en' или 'ru' (по умолчанию английский).
   static Future<String> getVoiceLang() async {
     final box = await _ensureBox();
     return box.get(_voiceLangKey, defaultValue: 'en') ?? 'en';

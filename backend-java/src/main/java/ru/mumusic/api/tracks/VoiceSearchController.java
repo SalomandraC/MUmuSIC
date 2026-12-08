@@ -31,7 +31,6 @@ public class VoiceSearchController {
         this.model=model;
     }
 
-    // Compare the shortlist before incurring generative-model latency.
     static int confidentMatch(Search search) {
         double best = 0, second = 0;
         int winner = -1;

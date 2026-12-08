@@ -2,9 +2,6 @@ import 'dart:math' as math;
 
 import 'package:mumusic/core/audio/ru_numbers.dart';
 
-/// Нормализованная форма названия: нижний регистр (поиск не зависит от
-/// регистра), «four hundred four» и «четыреста четыре» → 404,
-/// разделение цифр и букв, пунктуация заменяется пробелами.
 String normalizeTitle(String value) {
   var result = value.toLowerCase();
   result =
@@ -17,8 +14,6 @@ String normalizeTitle(String value) {
   return result.trim();
 }
 
-/// Слова команды, которые не являются названием трека. Используются
-/// как запасной путь подбора, если модель не извлекла название.
 const commandWords = {
   'play',
   'track',
@@ -49,21 +44,11 @@ const commandWords = {
   'пожалуйста',
 };
 
-/// Убирает командные слова из нормализованной фразы — остаётся название.
 String stripCommandWords(String normalized) => normalized
     .split(' ')
     .skipWhile((w) => commandWords.contains(w) && w != 'the' && w != 'a')
     .join(' ');
 
-/// Подбор записи каталога. Точное совпадение играет первую запись
-/// (дубли импорта «404 Heart» и «404Heart» — одно название), уникальное
-/// вхождение всех слов запроса — второй приоритет. Иначе запрос и
-/// названия представляются векторами частот символьных триграмм, и играет
-/// ближайший по косинусу; если и он не проходит — сравниваются фонетические
-/// скелеты (согласный каркас): русское произношение английского названия
-/// («аркнайтс анмаск» ≈ «ArknightsUnmask») находит трек. Кандидат обязан
-/// отрываться от второго места и содержать числа запроса точно:
-/// «404» не совпадает с «4040».
 int matchTrackTitle(String query, List<String> titles) {
   final key = normalizeTitle(query);
   if (key.isEmpty) return -1;
@@ -82,11 +67,9 @@ int matchTrackTitle(String query, List<String> titles) {
   bool digitsOk(String name) =>
       digits.isEmpty || digits.every(name.split(' ').contains);
 
-  // Векторный подбор по написанию.
   final letterBest = _bestByCosine(key, names, digitsOk);
   if (letterBest != null) return letterBest;
 
-  // Векторный подбор по фонетическим скелетам — мост RU↔EN.
   final skelKey = _skeleton(key);
   if (skelKey.isEmpty) return -1;
   final skelBest = _bestByCosine(
@@ -95,8 +78,6 @@ int matchTrackTitle(String query, List<String> titles) {
   return skelBest ?? -1;
 }
 
-/// Лучший кандидат по косинусу векторов триграмм, если он проходит порог
-/// [floor] и отрыв [margin] от второго места.
 int? _bestByCosine(
     String query, List<String> names, bool Function(String) digitsOk,
     {double floor = 0.45, double margin = 0.08}) {
@@ -117,10 +98,6 @@ int? _bestByCosine(
   return bestScore >= floor && bestScore - runnerUp >= margin ? best : null;
 }
 
-/// Фонетический скелет: кириллица транслитерируется, дифтонги
-/// упрощаются («ph»→«f», «gh» немое), гласные отбрасываются — остаются
-/// согласные и цифры. «arknights» → «rknts» и «аркнайтс» → «rknts»:
-/// произношение совпало, значит и трек находится.
 String _skeleton(String normalized) {
   var result = normalized
       .replaceAll('ph', 'f')
@@ -168,8 +145,6 @@ const _translit = {
   'я': 'a',
 };
 
-/// Символьные триграммы с граничными пробелами: ловят опечатки и
-/// окончания на стыке слов.
 List<String> _grams(String doc) {
   final padded = ' $doc ';
   return [
@@ -177,7 +152,6 @@ List<String> _grams(String doc) {
   ];
 }
 
-/// Вектор частот триграмм документа: компонента — доля триграммы в тексте.
 Map<String, double> _vector(String doc) {
   final grams = _grams(doc);
   final counts = <String, int>{};
@@ -203,7 +177,6 @@ double _cosine(Map<String, double> a, Map<String, double> b) {
   return dot / math.sqrt(normA * normB);
 }
 
-/// Features shared by repeated searches; edits produce a different cache key.
 class SearchEntry {
   final String title, artist;
   late final text = _vector('$title $artist');
@@ -220,8 +193,6 @@ class SearchEntry {
   }
 }
 
-/// Inverted trigram index over the current ordered catalogue. Rebuild after
-/// import, deletion, rename or reorder so returned indices stay valid.
 class _CatalogIndex {
   final List<SearchEntry> entries;
   final text = <String, List<(int, double)>>{};
@@ -300,7 +271,6 @@ int exactTrack(String key, List<SearchEntry> entries) {
       : -2;
 }
 
-/// null: обычный запрос без исполнителя; -1: пара не найдена; -2: неоднозначно.
 int? matchTitleByArtist(String key, List<SearchEntry> entries) {
   final split = RegExp(r'^(.+) (?:от|by|исполнителя|группы) (.+)$').firstMatch(key);
   if (split == null) return null;

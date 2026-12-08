@@ -74,7 +74,6 @@ public class MoodPlaylists {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (java.io.IOException ignored) {
-            // The editor remains usable if the local model is unavailable.
         }
         throw new HttpError(503,"Не удалось разобрать запрос. Укажите условия вручную.",Map.of());
     }
@@ -119,7 +118,6 @@ public class MoodPlaylists {
                 f.desired_moods.stream().allMatch(m -> matches(s,m)) &&
                 f.avoid.stream().noneMatch(m -> matches(s,m))).toList();
         if (!f.artists.isEmpty()) {
-            // Commas, ampersands and "feat." separate credited performers.
             pool = pool.stream().filter(s -> f.artists.stream().anyMatch(name ->
                     s.artist.equalsIgnoreCase(name.strip()) || Arrays.stream(s.artist.split("(?i)\\s*(?:,|&| feat\\. )\\s*"))
                     .anyMatch(part -> part.equalsIgnoreCase(name.strip())))).toList();

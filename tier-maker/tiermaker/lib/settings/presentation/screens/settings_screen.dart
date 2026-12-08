@@ -167,7 +167,6 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-/// Подпись текущего языка голосового ввода рядом с пунктом настроек.
 class _VoiceLangLabel extends StatefulWidget {
   const _VoiceLangLabel();
 

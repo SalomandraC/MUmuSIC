@@ -7,7 +7,6 @@ import 'package:mumusic/domain/entities/track.dart';
 import 'package:mumusic/home/domain/model/downloaded_track_model.dart';
 import 'package:mumusic/home/domain/model/network_track_model.dart';
 
-/// Преобразования моделей экранов в [PlayerTrack].
 extension TrackEntityPlayer on TrackEntity {
   PlayerTrack toPlayerTrack() => PlayerTrack(
         id: 'entity:$id',
@@ -50,9 +49,6 @@ extension GuestTrackPlayer on GuestTrack {
       );
 }
 
-/// Общая логика нажатия на трек в списке: строим очередь из треков,
-/// у которых есть что играть, и запускаем/ставим на паузу выбранный.
-/// Ошибки показываем снекбаром.
 Future<void> playFromList(
   BuildContext context,
   List<PlayerTrack> tracks,

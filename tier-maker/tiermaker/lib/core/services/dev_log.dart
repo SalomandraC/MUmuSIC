@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-/// Одна запись журнала режима разработчика.
 class DevLogEntry {
   const DevLogEntry(this.time, this.scope, this.message, {this.error = false});
 
@@ -10,9 +9,6 @@ class DevLogEntry {
   final bool error;
 }
 
-/// Глобальный журнал конвейера голосового запуска: распознавание,
-/// локальная модель, подбор трека и ошибки с трейсами. Живёт в памяти,
-/// хранит последние записи; страница «Режим разработчика» подписана на него.
 class DevLog extends ChangeNotifier {
   DevLog._();
 
@@ -22,7 +18,6 @@ class DevLog extends ChangeNotifier {
 
   final List<DevLogEntry> entries = [];
 
-  /// Добавляет запись и уведомляет страницу журнала.
   static void log(String scope, String message, {bool error = false}) {
     final log = instance;
     log.entries.add(DevLogEntry(DateTime.now(), scope, message, error: error));
@@ -32,7 +27,6 @@ class DevLog extends ChangeNotifier {
     log.notifyListeners();
   }
 
-  /// Записывает исключение и первые кадры стека — «трейс ошибки».
   static void error(String scope, Object exception, StackTrace trace) {
     log(scope, exception.toString(), error: true);
     final frames =

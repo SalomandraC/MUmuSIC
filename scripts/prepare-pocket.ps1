@@ -31,7 +31,6 @@ if (-not $weightsReady) {
     }
 }
 
-# Офлайн-модели распознавания речи Vosk (английский и русский) для Flutter-ассетов.
 $models = Join-Path $PSScriptRoot '../tier-maker/tiermaker/assets/models'
 New-Item -ItemType Directory -Force $models | Out-Null
 $voskModels = @(

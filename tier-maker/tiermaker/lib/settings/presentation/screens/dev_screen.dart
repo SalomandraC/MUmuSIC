@@ -4,9 +4,6 @@ import 'package:mumusic/core/global_widgets/panel_header.dart';
 import 'package:mumusic/core/services/dev_log.dart';
 import 'package:mumusic/core/services/speech_service.dart';
 
-/// Страница «Режим разработчика»: журнал конвейера голосового запуска
-/// (распознавание, модель, подбор, ошибки с трейсами) и запуск команды
-/// текстом — чтобы проверить локальную модель без микрофона.
 class DevScreen extends StatefulWidget {
   const DevScreen({super.key});
 

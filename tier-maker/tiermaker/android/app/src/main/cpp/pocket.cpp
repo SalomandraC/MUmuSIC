@@ -5,7 +5,6 @@
 #include <string>
 #include <vector>
 
-// Calls are serialized by the Android background task queue.
 static std::string generate(const char *path, const std::string &command) {
     static const bool initialized = [] { llama_backend_init(); return true; }();
     static std::unique_ptr<llama_model, decltype(&llama_model_free)> model(nullptr, llama_model_free);
@@ -34,7 +33,6 @@ ws ::= [ \t]*
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
     std::string result;
     llama_token token;
-    // Название в JSON короткое — длинный «мусор» обрываем быстрее.
     for (int i = 0; i < 48; ++i) {
         if (llama_decode(ctx.get(), batch) != 0) throw std::runtime_error("Pocket inference failed");
         token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
