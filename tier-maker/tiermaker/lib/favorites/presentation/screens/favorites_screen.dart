@@ -41,11 +41,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   }
 
   Future<void> _loadFavorites() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
     });
 
     final favorites = await _getFavoritesUseCase.execute();
+    if (!mounted) return;
     setState(() {
       _favorites = favorites;
       _isLoading = false;
@@ -69,16 +71,11 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   /// Преобразование TrackEntity в NetworkTrack для открытия экрана деталей
   NetworkTrack _trackEntityToNetworkTrack(TrackEntity track) {
     // Парсим время обратно в миллисекунды
-    final timeParts = track.trackTime.split(':');
-    final minutes = int.tryParse(timeParts[0]) ?? 0;
-    final seconds = int.tryParse(timeParts[1]) ?? 0;
-    final trackTimeMillis = (minutes * 60 + seconds) * 1000;
-
     return NetworkTrack(
       trackId: track.id,
       trackName: track.trackName,
       artistName: track.artistName,
-      trackTimeMillis: trackTimeMillis,
+      trackTimeMillis: track.durationMillis,
       previewUrl: track.previewUrl,
       artworkUrl100: track.image,
     );
@@ -90,6 +87,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       MaterialPageRoute(
         builder: (context) => UniversalTrackDetailsScreen(
           networkTrack: networkTrack,
+          metadataKey: track.coverKey,
           isFavorite: true,
         ),
       ),

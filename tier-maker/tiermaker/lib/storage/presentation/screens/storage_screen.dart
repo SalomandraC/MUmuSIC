@@ -95,7 +95,6 @@ class _StorageScreenState extends State<StorageScreen> {
     _deleteDownloadedTrackUseCase = DeleteDownloadedTrackUseCase(_repository);
     _importTracksUseCase = ImportTracksFromDownloadsUseCase(_repository);
     PlayerService.instance.addListener(_onPlayerChanged);
-    // Живая диагностика распознавания: что слышит служба, итог и ошибки.
     SpeechService.instance.onPartial =
         (text) => _setVoiceDebug('Слышу: «$text»');
     SpeechService.instance.onResult = _onPhrase;
@@ -120,6 +119,7 @@ class _StorageScreenState extends State<StorageScreen> {
   }
 
   Future<void> _loadTracks() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -127,11 +127,13 @@ class _StorageScreenState extends State<StorageScreen> {
 
     try {
       final tracks = await _getDownloadedTracksUseCase.execute();
+      if (!mounted) return;
       setState(() {
         _tracks = tracks;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = 'Ошибка загрузки треков: $e';
         _isLoading = false;

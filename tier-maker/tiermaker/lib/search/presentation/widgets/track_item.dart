@@ -1,3 +1,4 @@
+import 'package:mumusic/core/global_widgets/library_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:mumusic/domain/entities/track.dart';
 
@@ -33,43 +34,7 @@ class TrackItem extends StatelessWidget {
       child: ListTile(
         leading: Stack(
           children: [
-            if (track.image != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  track.highQualityImage,
-                  width: 56,
-                  height: 56,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        Icons.music_note,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    );
-                  },
-                ),
-              )
-            else
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.music_note,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+            LibraryCover(metadataKey: track.coverKey, imageUrl: track.image),
             Positioned.fill(
               child: Material(
                 color: Colors.transparent,

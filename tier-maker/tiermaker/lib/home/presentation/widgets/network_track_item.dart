@@ -1,3 +1,5 @@
+import 'package:mumusic/core/global_widgets/library_cover.dart';
+import 'package:mumusic/core/audio/player_adapters.dart';
 import 'package:flutter/material.dart';
 import 'package:mumusic/home/domain/model/network_track_model.dart';
 
@@ -37,43 +39,7 @@ class NetworkTrackItem extends StatelessWidget {
       child: ListTile(
         leading: Stack(
           children: [
-            if (track.artworkUrl100 != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  track.artworkUrl100!,
-                  width: 56,
-                  height: 56,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        Icons.music_note,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    );
-                  },
-                ),
-              )
-            else
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.music_note,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+            LibraryCover(metadataKey: track.toPlayerTrack().id, imageUrl: track.artworkUrl100),
             Positioned.fill(
               child: Material(
                 color: Colors.transparent,

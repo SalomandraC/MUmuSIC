@@ -1,5 +1,8 @@
 package ru.mumusic.api.tracks;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -29,8 +32,11 @@ public class TrackRepository {
 
     private final JdbcTemplate jdbc;
 
-    public TrackRepository(JdbcTemplate jdbc) {
+    private final ObjectMapper json;
+
+    public TrackRepository(JdbcTemplate jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
+        this.json = json;
     }
 
     public record NewTrack(String title, String artist, String album, Integer duration, String notes, boolean isPublic, String scope) {}
@@ -48,12 +54,29 @@ public class TrackRepository {
         return jdbc.query("SELECT * FROM tracks WHERE id = ? LIMIT 1", MAPPER, id).stream().findFirst();
     }
 
-    public List<Track> findByUserId(long userId) {
+    public record CatalogEntry(Track track, JsonNode analysis) {}
+
+    public List<CatalogEntry> findByUserId(long userId) {
         return jdbc.query("""
-                SELECT * FROM tracks
-                WHERE user_id = ? AND file_format != 'metadata'
-                ORDER BY created_at DESC
-                """, MAPPER, userId);
+                SELECT t.*, CASE WHEN a.status = 'ready' THEN jsonb_build_object(
+                    'audio_hash', a.audio_hash, 'pipeline_version', a.pipeline_version,
+                    'analysis_scope', a.analysis_scope, 'valence', a.valence,
+                    'arousal', a.arousal, 'vocal_score', a.vocal_score,
+                    'tempo_bpm', a.tempo_bpm, 'tags', a.tags,
+                    'file_seconds', a.quality->'file_seconds',
+                    'analyzed_duration_sec', a.analyzed_duration_sec
+                ) END AS analysis
+                FROM tracks t LEFT JOIN track_analysis a ON a.track_id = t.id
+                WHERE t.user_id = ? AND t.file_format != 'metadata'
+                ORDER BY t.created_at DESC
+                """, (rs, row) -> {
+                    String raw = rs.getString("analysis");
+                    try {
+                        return new CatalogEntry(MAPPER.mapRow(rs, row), raw == null ? null : json.readTree(raw));
+                    } catch (JsonProcessingException e) {
+                        throw new java.sql.SQLException("Invalid track analysis", e);
+                    }
+                }, userId);
     }
 
     public boolean delete(long id, long userId) {

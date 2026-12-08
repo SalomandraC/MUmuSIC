@@ -145,6 +145,26 @@ POST /tracks/voice-search. Java API обращается к локальной O
 контекст 2048 и удержание модели в памяти 30 минут.
 Текстовые проверки показывают выбранную запись и время в журнале без запуска плеера.
 
+### Проверка серверного анализа
+
+Откройте PowerShell в каталоге `backend-java`. После запуска Docker Desktop выполните:
+
+```powershell
+docker compose up -d
+docker compose ps
+Invoke-RestMethod http://localhost:5050/ready | ConvertTo-Json
+```
+
+Для контейнеров `api` и `postgres` ожидается статус `healthy`, для `analysis` — `Up`. Ответ `/ready` проверяет API, БД и доступность каталога хранилища. На телефоне в той же сети Wi-Fi откройте этот URL, заменив `localhost` на LAN-адрес компьютера из настройки API приложения.
+
+Войдите в приложение, откройте **Внутреннее хранилище** и нажмите **Загрузить на сервер** у аудиофайла длительностью хотя бы несколько секунд. Проверьте последние задания:
+
+```powershell
+docker compose exec -T postgres psql -U mumusic -d mumusic -c "SELECT t.id, t.title, a.status, round(a.analyzed_duration_sec::numeric,1) AS seconds, round(a.tempo_bpm::numeric,1) AS bpm, round(a.valence::numeric,2) AS valence, round(a.arousal::numeric,2) AS arousal, round(a.vocal_score::numeric,2) AS vocal, a.quality->>'error' AS error FROM track_analysis a JOIN tracks t ON t.id=a.track_id ORDER BY t.id DESC LIMIT 10;"
+```
+
+Найдите файл по названию. Повторите команду, если статус ещё `pending` или `processing`. При `ready` будут видны длительность проанализированного фрагмента, эмоциональная окраска (`valence`), интенсивность (`arousal`) и оценка вокала (`vocal`). BPM может быть пустым при неуверенном определении темпа. При `failed` посмотрите колонку `error` и выполните `docker compose logs --tail 50 analysis`.
+
 ### Подбор по настроению
 
 На тестовом стенде запустите `docker compose up -d --build` из `backend-java`. Сервис `analysis` использует Linux x86-64. Во время сборки он получает модели MTG. После сборки анализ работает без сети. Сервис читает аудио через том только для чтения. Применение V4 ставит существующие файлы в очередь. Обычная выдача треков работает независимо от очереди. Для диагностики используйте `docker compose logs analysis`.

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import '../app_database/app_database.dart';
+import '../app_database/offline_catalog.dart';
 import '../config/env_config.dart';
 
 class TracksApi {
@@ -50,6 +51,9 @@ class TracksApi {
   static Future<String> resolveCatalogTrack(int id, String catalog) async {
     final base = await getBaseUrl();
     if (base != catalog) throw StateError('Этот плейлист относится к другому серверу');
+    final local = await OfflineCatalog.current(base);
+    final song = (await local?.read())?[id];
+    if (song != null && await song.available()) return song.path;
     final response = await http.get(Uri.parse('$base/tracks/$id'), headers: await _getHeaders())
         .timeout(const Duration(seconds: 20));
     if (response.statusCode != 200) throw StateError('Трек недоступен');
@@ -151,12 +155,9 @@ class TracksApi {
           .timeout(const Duration(seconds: 30));
 
       debugPrint('[TracksApi] Статус ответа: ${response.statusCode}');
-      debugPrint(
-          '[TracksApi] Тело ответа (первые 500 символов): ${response.body.length > 500 ? response.body.substring(0, 500) : response.body}');
-
       if (response.statusCode == 200) {
         try {
-          final data = json.decode(response.body) as Map<String, dynamic>;
+          final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
           final tracksCount = (data['tracks'] as List?)?.length ?? 0;
           debugPrint(
               '[TracksApi] Данные получены: keys=${data.keys}, tracks count=$tracksCount');
@@ -168,7 +169,6 @@ class TracksApi {
           return {'success': true, 'data': data};
         } catch (e) {
           debugPrint('[TracksApi] Ошибка парсинга JSON: $e');
-          debugPrint('[TracksApi] Тело ответа полностью: ${response.body}');
           return {
             'success': false,
             'error': 'Ошибка обработки ответа сервера: $e',

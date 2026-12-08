@@ -38,7 +38,11 @@ public class TracksService {
     }
 
     public List<Map<String, Object>> userTracks(long userId) {
-        return tracks.findByUserId(userId).stream().map(this::toResponse).toList();
+        return tracks.findByUserId(userId).stream().map(entry -> {
+            var response = toResponse(entry.track());
+            response.put("analysis", entry.analysis());
+            return response;
+        }).toList();
     }
 
     /** null — нет трека, это метаданные плейлиста или чужой приватный трек (выглядит как несуществующий) */

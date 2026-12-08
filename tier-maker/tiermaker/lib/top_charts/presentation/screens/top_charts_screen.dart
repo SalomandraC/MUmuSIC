@@ -1,3 +1,4 @@
+import 'package:mumusic/core/global_widgets/library_cover.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mumusic/core/audio/player_adapters.dart';
@@ -43,11 +44,13 @@ class _TopChartsScreenState extends State<TopChartsScreen> {
 
     try {
       final tracks = await TopChartApi.fetchTopCharts();
+      if (!mounted) return;
       setState(() {
         _tracks = tracks;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = 'Ошибка загрузки топ-чартов: $e';
         _isLoading = false;
@@ -193,8 +196,9 @@ class _TopChartsScreenState extends State<TopChartsScreen> {
                                 itemBuilder: (context, index) {
                                   final track = _tracks[index];
                                   final playerId = _toPlayerTrack(track).id;
-                                  final isCurrentlyPlaying =
-                                      PlayerService.instance.isCurrent(playerId);
+                                  final isCurrentlyPlaying = PlayerService
+                                      .instance
+                                      .isCurrent(playerId);
                                   final rank = index + 1;
 
                                   return GestureDetector(
@@ -227,20 +231,33 @@ class _TopChartsScreenState extends State<TopChartsScreen> {
                                               ),
                                             ),
                                             const SizedBox(width: 8),
-                                            IconButton(
-                                              icon: Icon(
-                                                PlayerService.instance.isPlayingTrack(playerId)
-                                                    ? Icons.pause_circle_filled
-                                                    : Icons.play_circle_filled,
-                                                color: isCurrentlyPlaying
-                                                    ? theme.colorScheme.primary
-                                                    : theme.colorScheme
-                                                        .onSurfaceVariant,
-                                                size: 40,
-                                              ),
-                                              onPressed: () =>
-                                                  _playTrack(track),
-                                            ),
+                                            Stack(
+                                                alignment: Alignment.center,
+                                                children: [
+                                                  LibraryCover(
+                                                      metadataKey:
+                                                          'guest:${track.id}',
+                                                      size: 48),
+                                                  IconButton(
+                                                    icon: Icon(
+                                                      PlayerService.instance
+                                                              .isPlayingTrack(
+                                                                  playerId)
+                                                          ? Icons
+                                                              .pause_circle_filled
+                                                          : Icons
+                                                              .play_circle_filled,
+                                                      color: isCurrentlyPlaying
+                                                          ? theme.colorScheme
+                                                              .primary
+                                                          : theme.colorScheme
+                                                              .onSurfaceVariant,
+                                                      size: 40,
+                                                    ),
+                                                    onPressed: () =>
+                                                        _playTrack(track),
+                                                  ),
+                                                ]),
                                           ],
                                         ),
                                         title: Text(

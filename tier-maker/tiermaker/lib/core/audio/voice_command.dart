@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../api/tracks_api.dart';
 import '../../home/domain/model/downloaded_track_model.dart';
@@ -14,6 +16,19 @@ import 'package:mumusic/home/domain/usecase/get_downloaded_tracks_usecase.dart';
 enum SearchMode { auto, server, phone, model }
 
 class VoiceCommand {
+  static Future<bool> _hasNetwork() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      return await const MethodChannel('mumusic/network')
+              .invokeMethod<bool>('hasNetwork') ??
+          true;
+    } on MissingPluginException {
+      return true;
+    } on PlatformException {
+      return true;
+    }
+  }
+
   static Future<String> run(String phrase,
       {void Function(String)? onStatus,
       List<DownloadedTrack>? catalog,
@@ -66,6 +81,11 @@ class VoiceCommand {
         return 'Число встречается в нескольких треках — уточните название или исполнителя';
       }
       var offline = mode == SearchMode.phone;
+      if (!offline && shortlist.isNotEmpty && !await _hasNetwork()) {
+        report('На телефоне нет активной сети');
+        if (mode != SearchMode.auto) return 'Нет сети для серверного поиска';
+        offline = true;
+      }
       if (!offline && shortlist.isNotEmpty) {
         try {
           final token = await TracksApi.getAccessToken();
@@ -102,7 +122,15 @@ class VoiceCommand {
       } else if (shortlist.isEmpty && mode == SearchMode.auto) {
         offline = true;
       }
-      if (offline) {
+      if (offline && mode == SearchMode.auto && shortlist.isNotEmpty) {
+        final subset = [for (final i in shortlist) entries[i].title];
+        final best = matchTrackTitle(key, subset);
+        if (best >= 0 && exactTrack(subset[best], entries) >= 0) {
+          index = shortlist[best];
+          report('Офлайн: совпадение по индексу');
+        }
+      }
+      if (offline && index < 0) {
         report('Телефон: извлечение названия Pocket');
         var title = key;
         try {
@@ -111,7 +139,6 @@ class VoiceCommand {
         } catch (e) {
           report('Pocket: $e');
         }
-        // Candidates must still satisfy numbers from the original utterance.
         final requiredNumbers =
             RegExp(r'\d+').allMatches(key).map((m) => m[0]!).toSet();
         for (final query in {key, title}) {

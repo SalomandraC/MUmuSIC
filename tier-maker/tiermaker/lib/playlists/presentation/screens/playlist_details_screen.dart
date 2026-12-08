@@ -1,3 +1,5 @@
+import 'package:mumusic/core/global_widgets/change_library_cover.dart';
+import 'package:mumusic/core/global_widgets/library_cover.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,12 +47,14 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
   }
 
   Future<void> _loadPlaylist() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
     });
 
     final playlist =
         await _playlistsRepository.getPlaylistById(widget.playlistId);
+    if (!mounted) return;
     setState(() {
       _playlist = playlist;
       _isLoading = false;
@@ -63,21 +67,18 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
 
   Future<void> _playTrack(TrackEntity track) => playFromList(
         context,
-        (_playlist?.tracks ?? const <TrackEntity>[]).map((t) => t.toPlayerTrack()).toList(),
+        (_playlist?.tracks ?? const <TrackEntity>[])
+            .map((t) => t.toPlayerTrack())
+            .toList(),
         track.toPlayerTrack().id,
       );
 
   NetworkTrack _trackEntityToNetworkTrack(TrackEntity track) {
-    final timeParts = track.trackTime.split(':');
-    final minutes = int.tryParse(timeParts[0]) ?? 0;
-    final seconds = int.tryParse(timeParts[1]) ?? 0;
-    final trackTimeMillis = (minutes * 60 + seconds) * 1000;
-
     return NetworkTrack(
       trackId: track.id,
       trackName: track.trackName,
       artistName: track.artistName,
-      trackTimeMillis: trackTimeMillis,
+      trackTimeMillis: track.durationMillis,
       previewUrl: track.previewUrl,
       artworkUrl100: track.image,
     );
@@ -89,6 +90,7 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
       MaterialPageRoute(
         builder: (context) => UniversalTrackDetailsScreen(
           networkTrack: networkTrack,
+          metadataKey: track.coverKey,
           isFavorite: track.favorite,
         ),
       ),
@@ -215,46 +217,22 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                       const SizedBox(height: 24),
                       Align(
                         alignment: Alignment.center,
-                        child: SizedBox(
-                          width: 205,
-                          height: 205,
-                          child: _playlist!.coverImageUri != null
-                              ? ClipRRect(
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: Image.network(
-                                    _playlist!.coverImageUri!,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) {
-                                      return Container(
-                                        decoration: BoxDecoration(
-                                          color: theme.colorScheme
-                                              .surfaceContainerHighest,
-                                          borderRadius:
-                                              BorderRadius.circular(16),
-                                        ),
-                                        child: Icon(
-                                          Icons.library_music,
-                                          size: 64,
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                )
-                              : Container(
-                                  decoration: BoxDecoration(
-                                    color: theme
-                                        .colorScheme.surfaceContainerHighest,
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: Icon(
-                                    Icons.library_music,
-                                    size: 64,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                        ),
+                        child: Stack(children: [
+                          LibraryCover(
+                              metadataKey: 'playlist:${_playlist!.id}',
+                              imageUrl: _playlist!.coverImageUri,
+                              size: 205,
+                              icon: Icons.library_music),
+                          Positioned(
+                              right: 8,
+                              bottom: 8,
+                              child: IconButton.filledTonal(
+                                tooltip: 'Изменить обложку',
+                                icon: const Icon(Icons.edit),
+                                onPressed: () => changeLibraryCover(
+                                    context, 'playlist:${_playlist!.id}'),
+                              )),
+                        ]),
                       ),
                       const SizedBox(height: 16),
                       Text(
@@ -332,9 +310,11 @@ class _PlaylistDetailsScreenState extends State<PlaylistDetailsScreen> {
                                 children: [
                                   TrackItem(
                                     track: track,
-                                    isCurrentlyPlaying:
-                                        PlayerService.instance.isCurrent(track.toPlayerTrack().id),
-                                    isPlaying: PlayerService.instance.isPlayingTrack(track.toPlayerTrack().id),
+                                    isCurrentlyPlaying: PlayerService.instance
+                                        .isCurrent(track.toPlayerTrack().id),
+                                    isPlaying: PlayerService.instance
+                                        .isPlayingTrack(
+                                            track.toPlayerTrack().id),
                                     onPlay: () => _playTrack(track),
                                     onFavorite: () {},
                                     onTap: () => _openTrackDetails(track),

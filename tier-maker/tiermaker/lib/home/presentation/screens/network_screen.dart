@@ -121,15 +121,16 @@ class _NetworkScreenState extends State<NetworkScreen> {
 
     try {
       final tracks = await _searchUseCase.execute(query: query, limit: 50);
+      if (!mounted) return;
       _model.setTracks(tracks);
 
       // Сохраняем запрос в историю
       await _tracksRepository.addToSearchHistory(query);
       await _loadSearchHistory();
     } catch (e) {
-      _model.setError('Ошибка поиска: $e');
+      if (mounted) _model.setError('Ошибка поиска: $e');
     } finally {
-      _model.setSearching(false);
+      if (mounted) _model.setSearching(false);
     }
   }
 
@@ -137,6 +138,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
     final trackId = track.trackId ?? track.uniqueId.hashCode;
     return domain.TrackEntity(
       id: trackId,
+      metadataKey: track.toPlayerTrack().id,
       trackName: track.trackName,
       artistName: track.artistName,
       trackTime: track.formattedDuration,
@@ -223,7 +225,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
         );
       }
     } finally {
-      _model.setDownloading(trackId, false);
+      if (mounted) _model.setDownloading(trackId, false);
     }
   }
 

@@ -32,11 +32,13 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
   }
 
   Future<void> _loadPlaylists() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
     });
 
     final playlists = await _playlistsRepository.getAllPlaylists();
+    if (!mounted) return;
     setState(() {
       _playlists = playlists;
       _isLoading = false;
@@ -44,18 +46,19 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
   }
 
   Future<void> _createPlaylist() async {
-    final nameController = TextEditingController();
-    final descriptionController = TextEditingController();
+    var name = '';
+    var description = '';
 
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Создать плейлист'),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              controller: nameController,
+              onChanged: (value) => name = value.trim(),
               decoration: const InputDecoration(
                 labelText: 'Название',
                 hintText: 'Введите название плейлиста',
@@ -64,7 +67,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
             ),
             const SizedBox(height: 16),
             TextField(
-              controller: descriptionController,
+              onChanged: (value) => description = value.trim(),
               decoration: const InputDecoration(
                 labelText: 'Описание',
                 hintText: 'Введите описание (необязательно)',
@@ -80,7 +83,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              if (nameController.text.trim().isNotEmpty) {
+              if (name.isNotEmpty) {
                 Navigator.of(context).pop(true);
               }
             },
@@ -90,10 +93,10 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
       ),
     );
 
-    if (result == true && nameController.text.trim().isNotEmpty) {
+    if (result == true && name.isNotEmpty) {
       await _createPlaylistUseCase.execute(
-        name: nameController.text.trim(),
-        description: descriptionController.text.trim(),
+        name: name,
+        description: description,
       );
       await _loadPlaylists();
     }

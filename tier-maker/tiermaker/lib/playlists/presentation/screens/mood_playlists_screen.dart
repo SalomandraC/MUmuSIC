@@ -1,5 +1,8 @@
+import 'package:mumusic/core/global_widgets/library_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:mumusic/core/api/tracks_api.dart';
+import 'package:mumusic/core/app_database/offline_catalog.dart';
+import 'package:mumusic/playlists/offline_mood.dart';
 import 'package:mumusic/core/audio/player_adapters.dart';
 import 'package:mumusic/core/services/speech_service.dart';
 import 'package:mumusic/data/models/track_dto.dart';
@@ -28,6 +31,33 @@ class _MoodPlaylistsState extends State<MoodPlaylistsScreen> {
   String message = '';
   List<Map<String, dynamic>> results = [];
   final saved = <int>{};
+  bool offline = false;
+  int? localCount;
+
+  @override
+  void initState() {
+    super.initState();
+    loadLocalCount();
+  }
+
+  Future<void> loadLocalCount() async {
+    try {
+      final local = await OfflineCatalog.current(await TracksApi.getBaseUrl());
+      final available = await local?.readySongs() ?? <OfflineSong>[];
+      if (!mounted) return;
+      setState(() {
+        localCount = available.length;
+        offline = available.isNotEmpty;
+      });
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          localCount = 0;
+          message =
+              'Не удалось прочитать локальный каталог. Повторите синхронизацию.';
+        });
+    }
+  }
 
   @override
   void dispose() {
@@ -105,18 +135,36 @@ class _MoodPlaylistsState extends State<MoodPlaylistsScreen> {
           throw const FormatException('Укажите от 1 до 180 минут');
         }
         final catalog = await TracksApi.getBaseUrl();
-        final reply = await TracksApi.moodRequest('generate', {
-          'artists': artists.text
-              .split(',')
-              .map((s) => s.trim())
-              .where((s) => s.isNotEmpty)
-              .toList(),
-          'desired_moods': desired.toList(),
-          'avoid': avoid.toList(),
-          'instrumental_only': instrumental,
-          'target_duration_minutes': duration,
-          'variants': count
-        });
+        final names = artists.text
+            .split(',')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+        final Map<String, dynamic> reply;
+        if (offline) {
+          final local = await OfflineCatalog.current(catalog);
+          final available = await local?.readySongs() ?? <OfflineSong>[];
+          localCount = available.length;
+          reply = {
+            'ready': available.length,
+            'variants': selectOffline(available,
+                artists: names,
+                desired: desired,
+                avoid: avoid,
+                instrumental: instrumental,
+                minutes: duration,
+                variants: count),
+          };
+        } else {
+          reply = await TracksApi.moodRequest('generate', {
+            'artists': names,
+            'desired_moods': desired.toList(),
+            'avoid': avoid.toList(),
+            'instrumental_only': instrumental,
+            'target_duration_minutes': duration,
+            'variants': count
+          });
+        }
         if (!mounted) return;
         setState(() {
           results = List<Map<String, dynamic>>.from(reply['variants']);
@@ -175,6 +223,10 @@ class _MoodPlaylistsState extends State<MoodPlaylistsScreen> {
             children: [
           for (int i = 0; i < tracks.length; i++)
             ListTile(
+                leading: LibraryCover(
+                    metadataKey: tracks[i].coverKey,
+                    imageUrl: tracks[i].image,
+                    size: 48),
                 title: Text(tracks[i].trackName),
                 subtitle: Text([
                   tracks[i].artistName,
@@ -201,21 +253,42 @@ class _MoodPlaylistsState extends State<MoodPlaylistsScreen> {
       body: AbsorbPointer(
           absorbing: busy,
           child: ListView(padding: const EdgeInsets.all(16), children: [
-            TextField(
-                controller: query,
-                maxLength: 1024,
-                maxLines: 2,
-                decoration: InputDecoration(
-                    labelText: 'Что хочется послушать?',
-                    suffixIcon: IconButton(
-                        tooltip: listening
-                            ? 'Завершить запись'
-                            : 'Продиктовать запрос',
-                        onPressed: starting ? null : microphone,
-                        icon: Icon(listening ? Icons.stop : Icons.mic)))),
-            OutlinedButton(
-                onPressed: listening ? null : interpret,
-                child: const Text('Разобрать запрос')),
+            if (localCount == null) const LinearProgressIndicator(),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Подбирать на телефоне'),
+              subtitle: Text(localCount == null
+                  ? 'Проверяем файлы…'
+                  : localCount == 0
+                      ? 'Для работы без сети подгрузите треки с сервера в настройках синхронизации.'
+                      : 'Доступно без сети: $localCount. ${offline ? 'Выберите условия ниже.' : 'Сейчас подбор выполняет сервер.'}'),
+              value: offline,
+              onChanged: (localCount ?? 0) == 0 || listening
+                  ? null
+                  : (value) => setState(() {
+                        offline = value;
+                        results = [];
+                        saved.clear();
+                        message = '';
+                      }),
+            ),
+            if (!offline && localCount != null) ...[
+              TextField(
+                  controller: query,
+                  maxLength: 1024,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                      labelText: 'Что хочется послушать?',
+                      suffixIcon: IconButton(
+                          tooltip: listening
+                              ? 'Завершить запись'
+                              : 'Продиктовать запрос',
+                          onPressed: starting ? null : microphone,
+                          icon: Icon(listening ? Icons.stop : Icons.mic)))),
+              OutlinedButton(
+                  onPressed: listening ? null : interpret,
+                  child: const Text('Разобрать запрос')),
+            ],
             TextField(
                 controller: artists,
                 decoration: const InputDecoration(
@@ -239,7 +312,7 @@ class _MoodPlaylistsState extends State<MoodPlaylistsScreen> {
                     .toList(),
                 onChanged: (v) => setState(() => count = v!)),
             FilledButton(
-                onPressed: listening ? null : generate,
+                onPressed: listening || localCount == null ? null : generate,
                 child: const Text('Собрать')),
             if (busy) const LinearProgressIndicator(),
             if (message.isNotEmpty) Text(message),

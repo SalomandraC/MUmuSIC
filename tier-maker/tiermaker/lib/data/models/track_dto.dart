@@ -2,6 +2,7 @@ import '../../domain/entities/track.dart';
 
 /// DTO модель трека из iTunes API
 class TrackDto {
+  final String? metadataKey;
   final int trackId;
   final String? trackName;
   final String? artistName;
@@ -11,6 +12,7 @@ class TrackDto {
 
   TrackDto({
     required this.trackId,
+    this.metadataKey,
     this.trackName,
     this.artistName,
     this.trackTimeMillis,
@@ -20,6 +22,7 @@ class TrackDto {
 
   factory TrackDto.fromJson(Map<String, dynamic> json) {
     return TrackDto(
+      metadataKey: json['metadataKey'] as String?,
       trackId: json['trackId'] as int,
       trackName: json['trackName'] as String?,
       artistName: json['artistName'] as String?,
@@ -29,8 +32,9 @@ class TrackDto {
     );
   }
 
-  Map<String, dynamic> toJson() {
+  Map<String, dynamic> toJson({bool includeLocalMetadata = false}) {
     return {
+      if (includeLocalMetadata && metadataKey != null) 'metadataKey': metadataKey,
       'trackId': trackId,
       'trackName': trackName,
       'artistName': artistName,
@@ -42,17 +46,12 @@ class TrackDto {
 
   /// Создание DTO из доменной сущности
   static TrackDto fromEntity(TrackEntity entity) {
-    // Парсим время обратно в миллисекунды
-    final timeParts = entity.trackTime.split(':');
-    final minutes = int.tryParse(timeParts[0]) ?? 0;
-    final seconds = int.tryParse(timeParts[1]) ?? 0;
-    final trackTimeMillis = (minutes * 60 + seconds) * 1000;
-
     return TrackDto(
+      metadataKey: entity.metadataKey,
       trackId: entity.id,
       trackName: entity.trackName,
       artistName: entity.artistName,
-      trackTimeMillis: trackTimeMillis,
+      trackTimeMillis: entity.durationMillis,
       artworkUrl100: entity.image,
       previewUrl: entity.previewUrl,
     );
@@ -66,6 +65,7 @@ class TrackDto {
     final trackTime = '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
 
     return TrackEntity(
+      metadataKey: metadataKey,
       id: trackId,
       trackName: trackName ?? '',
       artistName: artistName ?? '',

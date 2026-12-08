@@ -17,14 +17,14 @@ class PlaylistDto {
     required this.tracks,
   });
 
-  Map<String, dynamic> toJson() {
+  Map<String, dynamic> toJson({bool includeLocalMetadata = false}) {
     return {
       'id': id,
       'name': name,
       'description': description,
       'coverImageUri': coverImageUri,
       'tracks': tracks.asMap().entries.map((entry) {
-        final trackJson = entry.value.toJson();
+        final trackJson = entry.value.toJson(includeLocalMetadata: includeLocalMetadata);
         trackJson['position'] = entry.key;
         return trackJson;
       }).toList(),

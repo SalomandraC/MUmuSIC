@@ -49,6 +49,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _loadSearchHistory() async {
     final history = await _tracksRepository.getSearchHistory();
+    if (!mounted) return;
     setState(() {
       _searchHistory = history;
     });
@@ -83,6 +84,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     try {
       final tracks = await _searchTracksUseCase.execute(query: query, limit: 50);
+      if (!mounted) return;
 
       setState(() {
         _tracks = tracks;
@@ -91,6 +93,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
       await _loadSearchHistory();
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = 'Ошибка поиска: $e';
         _isSearching = false;
@@ -106,6 +109,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _toggleFavorite(TrackEntity track) async {
     final updatedTrack = await _toggleFavoriteUseCase.execute(track);
+    if (!mounted) return;
     setState(() {
       final index = _tracks.indexWhere((t) => t.id == track.id);
       if (index != -1) {

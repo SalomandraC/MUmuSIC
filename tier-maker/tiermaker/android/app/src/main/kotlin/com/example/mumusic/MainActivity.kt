@@ -29,6 +29,12 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "mumusic/network").setMethodCallHandler { call, result ->
+            if (call.method == "hasNetwork") {
+                val manager = getSystemService(android.net.ConnectivityManager::class.java)
+                result.success(manager.activeNetwork != null)
+            } else result.notImplemented()
+        }
         MethodChannel(messenger, "mumusic/pocket", io.flutter.plugin.common.StandardMethodCodec.INSTANCE,
             messenger.makeBackgroundTaskQueue()).setMethodCallHandler { call, result ->
             if (call.method != "generate") result.notImplemented()

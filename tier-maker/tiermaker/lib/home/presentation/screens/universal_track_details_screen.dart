@@ -1,7 +1,8 @@
+import 'package:mumusic/core/global_widgets/library_cover.dart';
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart' as ap;
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:mumusic/core/global_widgets/change_library_cover.dart';
 import 'package:mumusic/core/app_database/track_metadata_store.dart';
 import 'package:mumusic/core/audio/player_adapters.dart';
 import 'package:mumusic/core/audio/player_bar.dart' show formatDuration;
@@ -30,11 +31,13 @@ class UniversalTrackDetailsScreen extends StatefulWidget {
   final NetworkTrack? networkTrack;
   final DownloadedTrack? downloadedTrack;
   final GuestTrack? guestTrack;
+  final String? metadataKey;
   final bool isFavorite;
 
   const UniversalTrackDetailsScreen({
     super.key,
     this.networkTrack,
+    this.metadataKey,
     this.downloadedTrack,
     this.guestTrack,
     this.isFavorite = false,
@@ -79,7 +82,7 @@ class _UniversalTrackDetailsScreenState
   Duration? _probedDuration;
   bool _probingDuration = false;
 
-  String get _metaKey => _playerTrack.id;
+  String get _metaKey => widget.metadataKey ?? _playerTrack.id;
 
   String get _trackName {
     if (_meta?.title?.isNotEmpty ?? false) return _meta!.title!;
@@ -152,7 +155,7 @@ class _UniversalTrackDetailsScreenState
 
   Future<void> _loadMeta() async {
     final meta = await TrackMetadataStore.get(_metaKey);
-    if (mounted && meta != null) setState(() => _meta = meta);
+    if (mounted) setState(() => _meta = meta);
   }
 
   /// У скачанных треков длительность не хранится, поэтому читаем её
@@ -202,23 +205,26 @@ class _UniversalTrackDetailsScreenState
   }
 
   Future<void> _editInfo() async {
-    final titleController = TextEditingController(text: _trackName);
-    final artistController = TextEditingController(text: _artistName);
+    var title = _trackName;
+    var artist = _artistName;
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Изменить трек'),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
-              controller: titleController,
+            TextFormField(
+              initialValue: _trackName,
+              onChanged: (value) => title = value,
               decoration: const InputDecoration(labelText: 'Название'),
               textCapitalization: TextCapitalization.sentences,
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: artistController,
+            TextFormField(
+              initialValue: _artistName,
+              onChanged: (value) => artist = value,
               decoration: const InputDecoration(labelText: 'Подпись'),
               textCapitalization: TextCapitalization.sentences,
             ),
@@ -242,10 +248,9 @@ class _UniversalTrackDetailsScreenState
         ],
       ),
     );
-    final title = titleController.text.trim();
-    final artist = artistController.text.trim();
-    titleController.dispose();
-    artistController.dispose();
+    if (!mounted) return;
+    title = title.trim();
+    artist = artist.trim();
     if (result == null) return;
 
     if (result == 'reset') {
@@ -256,71 +261,6 @@ class _UniversalTrackDetailsScreenState
         artist: artist.isEmpty ? null : artist,
         coverPath: _meta?.coverPath,
       ));
-    }
-  }
-
-  Future<void> _changeCover() async {
-    final hasCustom = _meta?.coverPath != null;
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Выбрать из галереи'),
-              onTap: () => Navigator.of(context).pop('pick'),
-            ),
-            if (hasCustom)
-              ListTile(
-                leading: const Icon(Icons.restore),
-                title: const Text('Вернуть исходную обложку'),
-                onTap: () => Navigator.of(context).pop('reset'),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (action == null) return;
-
-    if (action == 'reset') {
-      await _saveMeta(TrackMetadata(
-        title: _meta?.title,
-        artist: _meta?.artist,
-      ));
-      return;
-    }
-
-    try {
-      final picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1200,
-        maxHeight: 1200,
-        imageQuality: 90,
-      );
-      if (picked == null) return;
-      final docs = await getApplicationDocumentsDirectory();
-      final coversDir = Directory('${docs.path}/covers');
-      if (!await coversDir.exists()) await coversDir.create(recursive: true);
-      final dot = picked.path.lastIndexOf('.');
-      final ext = dot > 0 ? picked.path.substring(dot) : '.jpg';
-      final target =
-          '${coversDir.path}/${DateTime.now().millisecondsSinceEpoch}$ext';
-      await File(picked.path).copy(target);
-      await _saveMeta(TrackMetadata(
-        title: _meta?.title,
-        artist: _meta?.artist,
-        coverPath: target,
-      ));
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Не удалось выбрать картинку: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
     }
   }
 
@@ -350,6 +290,7 @@ class _UniversalTrackDetailsScreenState
       final track = widget.networkTrack!;
       final trackId = track.trackId ?? track.uniqueId.hashCode;
       return domain.TrackEntity(
+        metadataKey: _metaKey,
         id: trackId,
         trackName: _trackName,
         artistName: _artistName,
@@ -362,6 +303,7 @@ class _UniversalTrackDetailsScreenState
       final track = widget.downloadedTrack!;
       final trackId = track.filePath.hashCode;
       return domain.TrackEntity(
+        metadataKey: _metaKey,
         id: trackId,
         trackName: _trackName,
         artistName: _artistName,
@@ -378,6 +320,7 @@ class _UniversalTrackDetailsScreenState
       final durationString =
           '${minutes.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
       return domain.TrackEntity(
+        metadataKey: _metaKey,
         id: track.id,
         trackName: _trackName,
         artistName: _artistName,
@@ -633,23 +576,10 @@ class _UniversalTrackDetailsScreenState
               itemBuilder: (context, index) {
                 final playlist = playlists[index];
                 return ListTile(
-                  leading: playlist.coverImageUri != null
-                      ? Image.network(
-                          playlist.coverImageUri!,
-                          width: 48,
-                          height: 48,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) {
-                            return Icon(
-                              Icons.library_music,
-                              color: Theme.of(context).colorScheme.primary,
-                            );
-                          },
-                        )
-                      : Icon(
-                          Icons.library_music,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
+                  leading: LibraryCover(
+                      metadataKey: 'playlist:${playlist.id}',
+                      imageUrl: playlist.coverImageUri,
+                      icon: Icons.library_music),
                   title: Text(playlist.name),
                   subtitle: playlist.description.isNotEmpty
                       ? Text(playlist.description)
@@ -674,7 +604,7 @@ class _UniversalTrackDetailsScreenState
         ),
       );
 
-      if (selectedPlaylist != null) {
+      if (mounted && selectedPlaylist != null) {
         final trackEntity = _mapToDomain();
         await _addTrackToPlaylistUseCase.execute(
           playlistId: selectedPlaylist.id,
@@ -714,7 +644,9 @@ class _UniversalTrackDetailsScreenState
               name: '',
               showBackButton: true,
               onBackClick: () {
-                Navigator.of(context).pop(true);
+                if (ModalRoute.of(context)?.isCurrent == true) {
+                  Navigator.of(context).maybePop(true);
+                }
               },
             ),
             Expanded(
@@ -734,80 +666,21 @@ class _UniversalTrackDetailsScreenState
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(16),
-                              child: _meta?.coverPath != null
-                                  ? Image.file(
-                                      File(_meta!.coverPath!),
-                                      fit: BoxFit.cover,
-                                      errorBuilder:
-                                          (context, error, stackTrace) => Icon(
-                                        Icons.library_music,
-                                        size: 64,
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                      ),
-                                    )
-                                  : _imageUrl != null
-                                      ? Image.network(
-                                          _imageUrl!,
-                                          fit: BoxFit.cover,
-                                          loadingBuilder: (context, child,
-                                              loadingProgress) {
-                                            if (loadingProgress == null)
-                                              return child;
-                                            return Container(
-                                              color: theme.colorScheme
-                                                  .surfaceContainerHighest,
-                                              alignment: Alignment.center,
-                                              child: CircularProgressIndicator(
-                                                value: loadingProgress
-                                                            .expectedTotalBytes !=
-                                                        null
-                                                    ? loadingProgress
-                                                            .cumulativeBytesLoaded /
-                                                        loadingProgress
-                                                            .expectedTotalBytes!
-                                                    : null,
-                                              ),
-                                            );
-                                          },
-                                          errorBuilder:
-                                              (context, error, stackTrace) {
-                                            return Container(
-                                              decoration: BoxDecoration(
-                                                color: theme.colorScheme
-                                                    .surfaceContainerHighest,
-                                              ),
-                                              child: Icon(
-                                                Icons.library_music,
-                                                size: 64,
-                                                color: theme.colorScheme
-                                                    .onSurfaceVariant,
-                                              ),
-                                            );
-                                          },
-                                        )
-                                      : Container(
-                                          decoration: BoxDecoration(
-                                            color: theme.colorScheme
-                                                .surfaceContainerHighest,
-                                          ),
-                                          child: Icon(
-                                            Icons.library_music,
-                                            size: 64,
-                                            color: theme
-                                                .colorScheme.onSurfaceVariant,
-                                          ),
-                                        ),
-                            ),
+                            LibraryCover(
+                                metadataKey: _metaKey,
+                                imageUrl: _imageUrl,
+                                size: 260,
+                                icon: Icons.library_music),
                             Positioned(
                               right: 8,
                               bottom: 8,
                               child: IconButton.filledTonal(
                                 icon: const Icon(Icons.edit),
                                 tooltip: 'Изменить обложку',
-                                onPressed: _changeCover,
+                                onPressed: () async {
+                                  await changeLibraryCover(context, _metaKey);
+                                  if (mounted) await _loadMeta();
+                                },
                               ),
                             ),
                           ],

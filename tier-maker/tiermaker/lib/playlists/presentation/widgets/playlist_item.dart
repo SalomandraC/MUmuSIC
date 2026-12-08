@@ -1,3 +1,4 @@
+import 'package:mumusic/core/global_widgets/library_cover.dart';
 import 'package:flutter/material.dart';
 import 'package:mumusic/domain/entities/playlist.dart';
 
@@ -36,42 +37,7 @@ class PlaylistItem extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        leading: playlist.coverImageUri != null
-            ? ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  playlist.coverImageUri!,
-                  width: 56,
-                  height: 56,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        Icons.library_music,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    );
-                  },
-                ),
-              )
-            : Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.library_music,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+        leading: LibraryCover(metadataKey: 'playlist:${playlist.id}', imageUrl: playlist.coverImageUri, icon: Icons.library_music),
         title: Text(
           playlist.name,
           style: theme.textTheme.titleMedium,

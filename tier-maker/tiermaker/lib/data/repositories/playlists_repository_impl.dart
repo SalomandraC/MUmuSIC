@@ -1,3 +1,4 @@
+import '../../core/app_database/track_metadata_store.dart';
 import '../../domain/entities/playlist.dart';
 import '../../domain/entities/track.dart';
 import '../../domain/repositories/playlists_repository.dart';
@@ -79,6 +80,7 @@ class PlaylistsRepositoryImpl implements PlaylistsRepository {
     playlists.removeWhere((p) => p.id == id);
     final dtos = playlists.map((p) => PlaylistDto.fromEntity(p)).toList();
     await localDataSource.savePlaylists(dtos);
+    await TrackMetadataStore.remove('playlist:$id');
   }
 
   @override

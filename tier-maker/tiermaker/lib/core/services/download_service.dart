@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:crypto/crypto.dart';
+import '../app_database/offline_catalog.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -15,131 +17,143 @@ class DownloadService {
 
   static Future<Map<String, dynamic>> downloadTracks() async {
     try {
-      debugPrint(
-          '[DownloadService] ========== Начало загрузки треков с сервера ==========');
+      final server = await TracksApi.getBaseUrl();
+      final catalog = await OfflineCatalog.current(server);
+      if (catalog == null) throw StateError('Войдите в аккаунт');
       final result = await TracksApi.getUserTracks();
-
-      debugPrint(
-          '[DownloadService] Результат API: success=${result['success']}, error=${result['error']}, statusCode=${result['statusCode']}');
-
-      if (result['success'] != true) {
-        final error = result['error'] as String? ?? 'Неизвестная ошибка';
-        final statusCode = result['statusCode'] as int?;
-        debugPrint(
-            '[DownloadService] ❌ Ошибка получения треков: $error (код: $statusCode)');
-        return result;
+      if (result['success'] != true) return result;
+      final rows =
+          (result['data']['tracks'] as List).cast<Map<String, dynamic>>();
+      if (Platform.isAndroid &&
+          rows.isNotEmpty &&
+          !(await Permission.storage.request()).isGranted &&
+          !(await Permission.audio.request()).isGranted) {
+        throw StateError('Разрешите доступ к аудиофайлам');
       }
-
-      final data = result['data'] as Map<String, dynamic>?;
-      if (data == null) {
-        debugPrint('[DownloadService] ❌ Данные отсутствуют в ответе');
-        debugPrint('[DownloadService] Полный результат: $result');
-        return {
-          'success': false,
-          'error': 'Данные отсутствуют в ответе сервера'
-        };
+      final directory = await _getDownloadDirectory();
+      final client = http.Client();
+      try {
+        return await syncFiles(catalog, directory, rows, (url) async {
+          final uri = Uri.parse(server).resolve(url);
+          if (uri.origin != Uri.parse(server).origin)
+            throw StateError('Неверный адрес файла');
+          final response =
+              await client.get(uri).timeout(const Duration(seconds: 60));
+          if (response.statusCode != 200)
+            throw HttpException('HTTP ${response.statusCode}');
+          return response.bodyBytes;
+        });
+      } finally {
+        client.close();
       }
-
-      debugPrint('[DownloadService] ✅ Данные получены: keys=${data.keys}');
-      final tracksJson = data['tracks'] as List<dynamic>?;
-
-      if (tracksJson == null) {
-        debugPrint('[DownloadService] ⚠️ Поле tracks отсутствует в ответе');
-        debugPrint('[DownloadService] Структура данных: $data');
-        return {
-          'success': false,
-          'error': 'Некорректный формат ответа сервера: поле tracks отсутствует'
-        };
-      }
-
-      if (tracksJson.isEmpty) {
-        debugPrint('[DownloadService] ℹ️ Треки отсутствуют на сервере');
-        return {'success': true, 'message': 'Нет треков на сервере'};
-      }
-
-      debugPrint('[DownloadService] ✅ Получено треков: ${tracksJson.length}');
-
-      // Преобразуем треки в TrackDto
-      final tracks = <TrackDto>[];
-      for (final json in tracksJson) {
-        try {
-          final trackData = json as Map<String, dynamic>;
-          debugPrint(
-              '[DownloadService] Обработка трека: id=${trackData['id']}, title=${trackData['title']}');
-
-          // Получаем полный URL для файла
-          String? fileUrl = trackData['file_url'] as String?;
-          if (fileUrl != null && !fileUrl.startsWith('http')) {
-            // Если URL относительный, добавляем базовый URL
-            final baseUrl = await TracksApi.getBaseUrl();
-            if (fileUrl.startsWith('/')) {
-              fileUrl = '$baseUrl$fileUrl';
-            } else {
-              fileUrl = '$baseUrl/$fileUrl';
-            }
-          }
-
-          final track = TrackDto(
-            trackId: trackData['id'] as int,
-            trackName: trackData['title'] as String?,
-            artistName: trackData['artist'] as String?,
-            trackTimeMillis: trackData['duration'] != null
-                ? (trackData['duration'] as int) * 1000
-                : null,
-            previewUrl: fileUrl,
-            artworkUrl100: null,
-          );
-          tracks.add(track);
-        } catch (e) {
-          debugPrint('[DownloadService] Ошибка обработки трека: $e');
-        }
-      }
-
-      debugPrint('[DownloadService] Преобразовано треков: ${tracks.length}');
-
-      // Скачиваем файлы треков в локальное хранилище
-      debugPrint('[DownloadService] Начало скачивания файлов треков...');
-      int downloadedCount = 0;
-      int failedCount = 0;
-
-      for (final track in tracks) {
-        if (track.previewUrl != null && track.previewUrl!.isNotEmpty) {
-          try {
-            await _downloadTrackFile(track);
-            downloadedCount++;
-            debugPrint(
-                '[DownloadService] ✅ Скачан трек: ${track.trackName ?? "Unknown"}');
-          } catch (e) {
-            failedCount++;
-            debugPrint(
-                '[DownloadService] ❌ Ошибка скачивания трека ${track.trackName ?? "Unknown"}: $e');
-          }
-        } else {
-          debugPrint(
-              '[DownloadService] ⚠️ Пропущен трек ${track.trackName ?? "Unknown"}: отсутствует URL');
-        }
-      }
-
-      debugPrint(
-          '[DownloadService] ✅ Скачано файлов: $downloadedCount, ошибок: $failedCount');
-
-      final skippedCount = tracks.length - downloadedCount - failedCount;
-      debugPrint(
-          '[DownloadService] 📊 Итого: обработано ${tracks.length}, скачано $downloadedCount, пропущено $skippedCount, ошибок $failedCount');
-
-      return {
-        'success': true,
-        'message':
-            'Скачано треков: $downloadedCount из ${tracks.length}${failedCount > 0 ? ' (ошибок: $failedCount)' : ''}',
-        'count': tracks.length,
-        'downloadedCount': downloadedCount,
-        'failedCount': failedCount,
-        'skippedCount': skippedCount,
-      };
     } catch (e) {
-      debugPrint('[DownloadService] Ошибка загрузки треков: $e');
       return {'success': false, 'error': e.toString()};
     }
+  }
+
+  static Future<Map<String, dynamic>> syncFiles(
+      OfflineCatalog catalog,
+      Directory directory,
+      List<Map<String, dynamic>> rows,
+      Future<List<int>> Function(String) fetch) async {
+    final old = await catalog.read();
+    final current = <int, OfflineSong>{};
+    int downloaded = 0, failed = 0;
+    for (final row in rows) {
+      final id = row['id'] as int;
+      final previous = old[id];
+      try {
+        final title = row['title'] as String;
+        final artist = row['artist'] as String? ?? '';
+        final size = int.parse(row['file_size'].toString());
+        final analysis = row['analysis'] as Map<String, dynamic>?;
+        final expected = analysis?['audio_hash'] as String?;
+        final ext = row['file_format'];
+        if (!{'mp3', 'm4a', 'wav', 'flac', 'mp4'}.contains(ext) || size <= 0)
+          throw const FormatException();
+        final stem = _sanitizeFileName(
+            '${artist.isEmpty ? 'Unknown Artist' : artist} - $title');
+        File? file;
+        String? hash;
+        if (previous != null &&
+            previous.size == size &&
+            (expected == null || expected == previous.hash) &&
+            await previous.available()) {
+          file = File(previous.path);
+          hash = previous.hash;
+        }
+        final plain = File('${directory.path}/$stem.$ext');
+        final unique = File(
+            '${directory.path}/$stem [${catalog.key.substring(0, 8)}-$id].$ext');
+        if (file == null && expected != null) {
+          for (final candidate in [plain, unique]) {
+            if (await candidate.exists() &&
+                await candidate.length() == size &&
+                (await sha256.bind(candidate.openRead()).first).toString() ==
+                    expected) {
+              file = candidate;
+              hash = expected;
+              break;
+            }
+          }
+        }
+        if (file == null) {
+          final bytes = await fetch(row['file_url'] as String);
+          hash = sha256.convert(bytes).toString();
+          if (bytes.length != size || (expected != null && hash != expected))
+            throw const FormatException('Файл повреждён');
+          file = await plain.exists() ? unique : plain;
+          if (await file.exists()) {
+            file = File(
+                '${directory.path}/$stem [$id-${DateTime.now().microsecondsSinceEpoch}].$ext');
+          }
+          await file.create(exclusive: true);
+          try {
+            await file.writeAsBytes(bytes, flush: true);
+          } catch (_) {
+            await file.delete();
+            rethrow;
+          }
+          downloaded++;
+        }
+        final stat = await file.stat();
+        current[id] = OfflineSong(
+            id: id,
+            title: title,
+            artist: artist,
+            path: file.path,
+            hash: hash!,
+            size: size,
+            modified: stat.modified.microsecondsSinceEpoch,
+            seconds:
+                ((analysis?['file_seconds'] ?? row['duration'] ?? 0) as num)
+                    .round(),
+            analysis: row.containsKey('analysis')
+                ? analysis
+                : previous?.hash == hash
+                    ? previous?.analysis
+                    : null);
+      } catch (e) {
+        failed++;
+        debugPrint(
+            '[DownloadService] Не удалось синхронизировать трек $id (${e.runtimeType})');
+        if (previous != null && await previous.available())
+          current[id] = previous;
+      }
+    }
+    await catalog.save(current.values);
+    final ready = current.values.where((s) => s.ready).length;
+    return {
+      'success': failed == 0,
+      'downloadedCount': downloaded,
+      'failedCount': failed,
+      'count': rows.length,
+      'ready': ready,
+      'skippedCount': rows.length - downloaded - failed,
+      'message':
+          'Скачано новых файлов: $downloaded. Для офлайн-подбора: $ready из ${rows.length}.'
+              '${failed > 0 ? ' Ошибок: $failed. Повторите синхронизацию.' : ''}'
+    };
   }
 
   static Future<Map<String, dynamic>> downloadPlaylists() async {
@@ -201,85 +215,6 @@ class DownloadService {
     } catch (e) {
       debugPrint('[DownloadService] Ошибка загрузки плейлистов: $e');
       return {'success': false, 'error': e.toString()};
-    }
-  }
-
-  /// Скачивает файл трека с сервера в локальное хранилище
-  static Future<void> _downloadTrackFile(TrackDto track) async {
-    if (track.previewUrl == null || track.previewUrl!.isEmpty) {
-      throw Exception('URL для скачивания недоступен');
-    }
-
-    // Проверяем разрешение на запись
-    if (Platform.isAndroid) {
-      final status = await Permission.storage.request();
-      if (!status.isGranted) {
-        final audioStatus = await Permission.audio.request();
-        if (!audioStatus.isGranted) {
-          throw Exception('Необходимо разрешение на доступ к хранилищу');
-        }
-      }
-    }
-
-    // Получаем директорию для сохранения
-    final directory = await _getDownloadDirectory();
-
-    final sanitizedTitle =
-        _sanitizeFileName(track.trackName ?? 'Unknown Track');
-    final sanitizedArtist =
-        _sanitizeFileName(track.artistName ?? 'Unknown Artist');
-
-    // Определяем расширение файла из URL или используем m4a по умолчанию
-    String extension = 'm4a';
-    if (track.previewUrl != null) {
-      final urlLower = track.previewUrl!.toLowerCase();
-      if (urlLower.contains('.mp3')) {
-        extension = 'mp3';
-      } else if (urlLower.contains('.m4a')) {
-        extension = 'm4a';
-      } else if (urlLower.contains('.mp4')) {
-        extension = 'mp4';
-      } else if (urlLower.contains('.wav')) {
-        extension = 'wav';
-      } else if (urlLower.contains('.flac')) {
-        extension = 'flac';
-      }
-    }
-
-    final fileName = '$sanitizedArtist - $sanitizedTitle.$extension';
-    final filePath = '${directory.path}/$fileName';
-
-    debugPrint('[DownloadService] 📥 Скачивание в: $filePath');
-
-    // Проверяем, существует ли файл
-    final file = File(filePath);
-    if (await file.exists()) {
-      debugPrint(
-          '[DownloadService] ⏭️ Файл уже существует, пропуск: $filePath');
-      return;
-    }
-
-    // Получаем токен для авторизации
-    final token = await TracksApi.getAccessToken();
-    final headers = <String, String>{};
-    if (token != null) {
-      headers['Authorization'] = 'Bearer $token';
-    }
-
-    // Скачиваем файл
-    debugPrint('[DownloadService] Скачивание: ${track.previewUrl}');
-    final response = await http
-        .get(
-          Uri.parse(track.previewUrl!),
-          headers: headers,
-        )
-        .timeout(const Duration(seconds: 60));
-
-    if (response.statusCode == 200) {
-      await file.writeAsBytes(response.bodyBytes);
-      debugPrint('[DownloadService] Файл скачан: $filePath');
-    } else {
-      throw Exception('Ошибка скачивания: ${response.statusCode}');
     }
   }
 

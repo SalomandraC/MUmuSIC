@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 /// Пользовательские правки трека: название, подпись (исполнитель) и обложка.
@@ -42,8 +43,19 @@ class TrackMetadataStore {
     return _box!;
   }
 
+  static Future<void> init() async {
+    await _ensureBox();
+  }
+
+  static ValueListenable<Box<String>> listen(String key) =>
+      Hive.box<String>(_boxName).listenable(keys: [key]);
+
   static Future<TrackMetadata?> get(String key) async {
     final box = await _ensureBox();
+    return read(box, key);
+  }
+
+  static TrackMetadata? read(Box<String> box, String key) {
     final raw = box.get(key);
     if (raw == null) return null;
     try {
@@ -69,21 +81,21 @@ class TrackMetadataStore {
   static Future<void> put(String key, TrackMetadata meta) async {
     final box = await _ensureBox();
     final old = await get(key);
-    if (old?.coverPath != null && old!.coverPath != meta.coverPath) {
-      await _deleteCover(old.coverPath!);
-    }
     if (meta.isEmpty) {
       await box.delete(key);
     } else {
       await box.put(key, jsonEncode(meta.toJson()));
+    }
+    if (old?.coverPath != null && old!.coverPath != meta.coverPath) {
+      await _deleteCover(old.coverPath!);
     }
   }
 
   static Future<void> remove(String key) async {
     final box = await _ensureBox();
     final old = await get(key);
-    if (old?.coverPath != null) await _deleteCover(old!.coverPath!);
     await box.delete(key);
+    if (old?.coverPath != null) await _deleteCover(old!.coverPath!);
     if (key.startsWith('file:')) await box.delete('preview:${key.substring(5)}');
   }
 

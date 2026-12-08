@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mumusic/core/app_database/track_metadata_store.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:mumusic/app/my_app.dart';
 import 'package:mumusic/app/models/app_model.dart';
@@ -15,6 +16,7 @@ void main() async {
   }
 
   await AppDatabase.init();
+  await TrackMetadataStore.init();
 
   await GuestTracksApi.getBaseUrl();
 

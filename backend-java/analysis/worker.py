@@ -39,7 +39,7 @@ def analyze(path, analyzed_scope):
     v, a = np.clip((deam(features).mean(axis=0) - 1) / 8, 0, 1)
     vocal = float(voice(features).mean(axis=0)[1])
     scores = tags_model(audio).mean(axis=0)
-    tempo, confidence, _, _, _ = es.RhythmExtractor2013()(es.Resample(
+    tempo, _, confidence, _, _ = es.RhythmExtractor2013()(es.Resample(
         inputSampleRate=RATE, outputSampleRate=44100)(audio))
     if not np.isfinite([total, v, a, vocal, confidence]).all():
         raise ValueError("некорректный результат")
@@ -52,7 +52,6 @@ def analyze(path, analyzed_scope):
 
 
 def run(db):
-    # One session owns inference, so a crashed worker can be recovered without a stale lease.
     if not db.execute("SELECT pg_try_advisory_lock(64791302)").fetchone()[0]:
         return
     db.execute("UPDATE track_analysis SET status='pending' WHERE status='processing'")

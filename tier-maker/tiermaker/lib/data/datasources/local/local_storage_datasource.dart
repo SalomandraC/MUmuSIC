@@ -46,7 +46,7 @@ class LocalStorageDataSourceImpl implements LocalStorageDataSource {
   @override
   Future<void> saveFavorites(List<TrackDto> tracks) async {
     final box = await _ensureBox();
-    final jsonList = tracks.map((t) => t.toJson()).toList();
+    final jsonList = tracks.map((t) => t.toJson(includeLocalMetadata: true)).toList();
     await box.put(_favoritesKey, json.encode(jsonList));
   }
 
@@ -89,7 +89,7 @@ class LocalStorageDataSourceImpl implements LocalStorageDataSource {
   @override
   Future<void> savePlaylists(List<PlaylistDto> playlists) async {
     final box = await _ensureBox();
-    final jsonList = playlists.map((p) => p.toJson()).toList();
+    final jsonList = playlists.map((p) => p.toJson(includeLocalMetadata: true)).toList();
     await box.put(_playlistsKey, json.encode(jsonList));
   }
 }

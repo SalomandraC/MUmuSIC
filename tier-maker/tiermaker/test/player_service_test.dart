@@ -1,44 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'mock_audioplayers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mumusic/core/audio/player_bar.dart';
 import 'package:mumusic/core/audio/player_service.dart';
 import 'package:mumusic/core/audio/player_track.dart';
-
-/// Нативной части audioplayers в тестах нет: отвечаем на вызовы пустотой,
-/// а на setSourceUrl присылаем событие «готово», как это делает Android.
-void _mockAudioplayers() {
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  const codec = StandardMethodCodec();
-  messenger.setMockMethodCallHandler(
-    const MethodChannel('xyz.luan/audioplayers.global'),
-    (call) async => null,
-  );
-  messenger.setMockMethodCallHandler(
-    const MethodChannel('xyz.luan/audioplayers'),
-    (call) async {
-      final args = call.arguments as Map<Object?, Object?>?;
-      final id = args?['playerId'];
-      if (id != null) {
-        final channel = 'xyz.luan/audioplayers/events/$id';
-        messenger.setMockMethodCallHandler(
-            MethodChannel(channel), (call) async => null);
-        if (call.method == 'setSourceUrl') {
-          Future<void>.delayed(Duration.zero, () {
-            messenger.handlePlatformMessage(
-              channel,
-              codec.encodeSuccessEnvelope(
-                  {'event': 'audio.onPrepared', 'value': true}),
-              (_) {},
-            );
-          });
-        }
-      }
-      return null;
-    },
-  );
-}
 
 PlayerTrack _track(int i) => PlayerTrack(
       id: 't$i',
@@ -49,7 +14,7 @@ PlayerTrack _track(int i) => PlayerTrack(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  _mockAudioplayers();
+  mockAudioplayers();
 
   final player = PlayerService.instance;
   final queue = [_track(1), _track(2), _track(3)];
