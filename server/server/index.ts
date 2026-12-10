@@ -8,6 +8,7 @@ import swaggerUi from 'swagger-ui-express';
 import { swaggerSpec } from './config/swagger';
 import authRoutes from './routes/auth.routes';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import filesRoutes from './routes/files.routes';
 
 const app: Application = express();
 
@@ -34,9 +35,9 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   cookie: {
-    secure: NODE_ENV === 'production', // В production должен быть true для HTTPS
+    secure: NODE_ENV === 'production', 
     httpOnly: true,
-    maxAge: 24 * 60 * 60 * 1000 * 10 // 10 дней
+    maxAge: 24 * 60 * 60 * 1000 * 10 
   }
 }));
 
@@ -72,8 +73,8 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
 
 // Роуты
 app.use('/', authRoutes);
+app.use('/', filesRoutes);
 
-// Health check endpoint
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
@@ -84,9 +85,8 @@ app.use(notFoundHandler);
 // Централизованная обработка ошибок
 app.use(errorHandler);
 
-// Запуск сервера
 app.listen(Number(PORT), '0.0.0.0', () => {
-  console.log(`🚀 Server running on http://0.0.0.0:${PORT}`);
-  console.log(`📚 Swagger docs available at http://0.0.0.0:${PORT}/api-docs`);
-  console.log(`🌍 Environment: ${NODE_ENV}`);
+  console.log(`Server running on http://0.0.0.0:${PORT}`);
+  console.log(`Swagger docs available at http://0.0.0.0:${PORT}/api-docs`);
+  console.log(`Environment: ${NODE_ENV}`);
 });

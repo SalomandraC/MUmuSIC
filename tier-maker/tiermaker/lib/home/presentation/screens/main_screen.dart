@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:RandomTierList/app/app_routes.dart';
-import 'package:RandomTierList/core/global_widgets/panel_header.dart';
+import 'package:mumusic/app/app_routes.dart';
+import 'package:mumusic/app/state/app_model_provider.dart';
+import 'package:mumusic/core/global_widgets/panel_header.dart';
 
 class MainScreen extends StatelessWidget {
   const MainScreen({super.key});
@@ -9,33 +10,81 @@ class MainScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final appModel = AppModelProvider.of(context);
+    final isGuest = appModel.isGuest;
+
+    Future<void> _handleLogout() async {
+      final shouldLogout = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Выход из аккаунта'),
+          content: Text(
+            isGuest
+                ? 'Вы действительно хотите выйти из гостевой сессии?'
+                : 'Вы действительно хотите выйти из аккаунта?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Отмена'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Выйти'),
+            ),
+          ],
+        ),
+      );
+
+      if (shouldLogout == true && context.mounted) {
+        await appModel.clearAuthData();
+        if (context.mounted) {
+          context.go(AppRoutes.auth);
+        }
+      }
+    }
 
     final menuItems = [
       MenuItem(
-        icon: Icons.search,
-        title: 'Поиск',
+        icon: Icons.cloud,
+        title: 'Сеть',
         onTap: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Поиск (в разработке)')),
-          );
+          context.push(AppRoutes.network);
+        },
+      ),
+      MenuItem(
+        icon: Icons.nfc,
+        title: 'NFC',
+        onTap: () {
+          context.push(AppRoutes.nfc);
+        },
+      ),
+      MenuItem(
+        icon: Icons.storage,
+        title: 'Внутреннее хранилище',
+        onTap: () {
+          context.push(AppRoutes.storage);
         },
       ),
       MenuItem(
         icon: Icons.library_music,
-        title: 'Моя медиатека',
+        title: 'Плейлисты',
         onTap: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Нажмите "Моя медиатека"')),
-          );
+          context.push(AppRoutes.playlists);
         },
       ),
       MenuItem(
         icon: Icons.favorite_border,
         title: 'Избранное',
         onTap: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Нажмите "Избранное"')),
-          );
+          context.push(AppRoutes.favorites);
+        },
+      ),
+      MenuItem(
+        icon: Icons.trending_up,
+        title: 'Топ-чарт',
+        onTap: () {
+          context.push(AppRoutes.topCharts);
         },
       ),
       MenuItem(
@@ -45,15 +94,19 @@ class MainScreen extends StatelessWidget {
           context.push(AppRoutes.settings);
         },
       ),
+      MenuItem(
+        icon: Icons.logout,
+        title: 'Выход',
+        onTap: _handleLogout,
+      ),
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFF3772E7),
       body: SafeArea(
         child: Column(
           children: [
             const PanelHeader(
-              name: 'Tier Maker',
+              name: 'MUmuSIC',
             ),
             Expanded(
               child: Container(
@@ -105,6 +158,8 @@ class MenuItemWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final iconColor = theme.colorScheme.primary;
+    final textColor = theme.colorScheme.primary;
 
     return InkWell(
       onTap: item.onTap,
@@ -116,14 +171,14 @@ class MenuItemWidget extends StatelessWidget {
             Icon(
               item.icon,
               size: 26,
-              color: theme.colorScheme.primary,
+              color: iconColor,
             ),
             const SizedBox(width: 16),
             Expanded(
               child: Text(
                 item.title,
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  color: theme.colorScheme.primary,
+                  color: textColor,
                 ),
               ),
             ),
@@ -138,4 +193,3 @@ class MenuItemWidget extends StatelessWidget {
     );
   }
 }
-

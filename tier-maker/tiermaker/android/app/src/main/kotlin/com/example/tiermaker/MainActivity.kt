@@ -1,5 +1,2 @@
-package com.example.tiermaker
-
-import io.flutter.embedding.android.FlutterActivity
-
-class MainActivity : FlutterActivity()
+// Файл больше не используется: MainActivity переехал в com/example/mumusic/MainActivity.kt.
+// Эту папку (com/example/tiermaker) можно удалить.
